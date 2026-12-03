@@ -19,6 +19,7 @@ model with a plain GRU core. The model saw only the first frame and the sentence
 |---|---|
 | Full technical reference (every hyperparameter, data split, retrieval details, compute) | [`worldnav/README.md`](worldnav/README.md) |
 | Regenerate the submitted file from the released weights | [Reproduce](#reproduce-in-a-few-lines) |
+| Robustness: a world model as witness, corrupted inputs, unseen drives and robots | [Section 7](#7-robustness-where-it-holds-and-where-it-breaks) |
 | The LCVN baseline this repository started from | [`README_LCVN.md`](README_LCVN.md) |
 
 ## 1. The problem is a timing problem
@@ -250,13 +251,88 @@ python -m worldnav.train --name c_gru --mirror --memory 0 --handover 0 --epochs 
 python -m worldnav.scenarios --cmm c_mir --gru c_gru
 ```
 
+## 7. Robustness: where it holds and where it breaks
+
+Everything in this section was run after the deadline, on the two no-retrieval models of section 6
+(`c_mir` with the CMM core, `c_gru` with the GRU). Nothing here changes the submitted model.
+
+### 7.1 A world model as an independent witness
+
+The official score compares coordinates. A pretrained **action world model** lets us ask a different
+question: *if the robot really drove our path, would it see what the recording shows?* We use
+[OpenNWM](https://arxiv.org/abs/2611.01844) (November 2026, CDiT-B/2, released real-action weights)
+exactly as released: frame 0 and a pose go in, the imagined view at that pose comes out.
+
+![OpenNWM imagines the view along the recorded, CMM and GRU paths](worldnav/docs/imagine_recon_1.gif)
+
+*The same RECON clip as at the top of this page. Left: the recorded frames. Then the world model's
+imagined view along the recorded path, the CMM's path and the GRU's path, all from frame 0 alone.
+Along the recorded path and the CMM's path the view turns right toward the white building, as the
+recording does; along the GRU's path it keeps facing the long building.*
+
+![Imagined view against the recorded view, per source](worldnav/docs/imagine.png)
+
+LPIPS between the imagined and the recorded view at 1, 2 and 4 s, 48 held-out clips per source:
+
+| Source | Recorded path | CMM path | GRU path | No motion | CMM closer than GRU | Judge usable? |
+|---|---|---|---|---|---|---|
+| HuRoN | 0.310 | **0.366** | 0.384 | 0.430 | 60% of clips | yes (recorded beats no motion on 96%) |
+| RECON | 0.298 | **0.416** | 0.427 | 0.444 | 50% | yes (100%) |
+| SCAND | 0.315 | **0.366** | 0.375 | 0.388 | 62% | yes (94%) |
+| TartanDrive | 0.391 | 0.436 | 0.446 | 0.400 | 58% | weak (56%) |
+| GoStanford | 0.623 | 0.631 | 0.622 | 0.530 | 42% | no (12%) |
+
+- **Where the world model is a valid judge, it sides with the CMM, by a small margin.** On HuRoN,
+  RECON and SCAND the CMM's paths lead to views closer to the recording than the GRU's in the mean,
+  and on 83 of the 144 clips (58%). That is a small sample and a small gap, not a significance claim.
+- **Both cores are far from the recorded path** (about 0.31 against 0.37 to 0.43): from one frame and
+  one sentence, most of the route is still not recovered. This is the headroom of the task.
+- **The world model itself breaks on a scene type it never saw.** OpenNWM was trained on RECON, HuRoN,
+  SCAND and TartanDrive and holds GoStanford out. There, imagining *no motion* is closer to the
+  recording than imagining the recorded path, on 88% of clips: its pictures fall apart.
+
+![OpenNWM on GoStanford, a source it never saw](worldnav/docs/imagine_gostanford_1.gif)
+
+*GoStanford, indoor: the world model's imagined views distort within a few ticks whichever path it
+is given, so it cannot judge paths on this source.*
+
+- **TartanDrive is a weak judge for a different reason.** Our TartanDrive clips step 0.43 m per tick
+  at the median while the world model assumes 0.72 m per 4 Hz frame, so the tick-to-time mapping we
+  feed it is uncertain there.
+
+Because the world model was trained on the raw source datasets, it is analysis only: under rule 4 it
+must not feed a submitted model, and it does not.
+
+### 7.2 Corrupted pictures and instructions
+
+Every held-out picture, or every instruction, is corrupted, re-encoded and scored. Nothing is retrained.
+
+![Held-out estimate under 13 corruptions](worldnav/docs/robustness.png)
+
+- **Lighting barely matters**: half or one-and-a-half times the brightness moves the CMM model by
+  +0.15 and −0.61.
+- **The instruction is really used.** Removing it costs 4.80; giving another episode's instruction
+  costs 7.18; swapping the words *left* and *right* costs 7.17 and flips the side of 71% of the
+  decisions that turn. Typos in 20% of the words cost 1.03.
+- **The weak point is heavy pixel noise on TartanDrive.** Under Gaussian noise (σ 25) and JPEG
+  quality 10 the CMM model loses 14.7 and 18.6 points on TartanDrive (the GRU 6.2 and 10.4) and only
+  1.4 and 2.5 in-domain. The CMM is ahead of the GRU clean and under 11 of the 13 corruptions, and
+  behind under these two: it leans harder on the picture, which is what makes it better clean and
+  more fragile when the picture is destroyed.
+
+```bash
+python -m worldnav.robust --runs c_mir c_gru                     # -> worldnav/docs/robustness.json, robustness.png
+python -m worldnav.imagine --cmm c_mir --gru c_gru               # -> worldnav/docs/imagine.json, imagine.png, imagine_*.gif (setup in the file's header)
+python -m worldnav.test_worldnav                                 # CPU checks: clip rule, left/right swap, metric, fold protocols
+```
+
 ## Reproduce in a few lines
 
 Verified on 2026-12-02: the regenerated file has **15,303 of 15,303 episodes identical** to
 submission 1075051 (log in `worldnav/docs/repro/`).
 
 ```bash
-# 0. code, environment, weights (unzip the release so that runs/ and submission/ sit next to worldnav/)
+# 0. code, environment (the four submitted weights are in runs/ of this repository, the submitted file in submission/)
 git clone https://github.com/SakanaAI/continuous-memory-machines external/cmm && git -C external/cmm checkout 2bdb6a4d9720aa5014cdb13fc9edcea701952fc7
 uv venv --python 3.10 && source .venv/bin/activate && uv pip install -r worldnav/requirements.txt
 
@@ -285,7 +361,8 @@ Hardware: one NVIDIA RTX PRO 6000 Blackwell (96 GB). No external or commercial A
 |---|---|
 | `worldnav/` | Everything of ours: features, retrieval, head, decision, metric port, training and inference entry points |
 | `worldnav/README.md` | Technical reference required for the reproducibility check |
-| `worldnav/docs/` | The figures and GIFs on this page, and `scenarios.json` with their numbers |
+| `worldnav/docs/` | The figures and GIFs on this page and the JSON files with their numbers |
+| `runs/*/model.pt` | The four original weights behind submission 1075051 (`mirvlm_all`, `mir_all`, `all_v5_s0`, `all_v5_s1`) |
 | `submission/test.zip` | The submitted file (sha256 `edc714e84867b5097ee7d1b6b65f80f028f176a1f4eabf603c2ae913b7455f90`) |
 | `external/cmm` | Pinned checkout of the CMM cell (not vendored; see step 0) |
 | `lcvn-wm/`, `lcvn-ac/`, `lcvn-uni/` | The untouched LCVN baseline code |

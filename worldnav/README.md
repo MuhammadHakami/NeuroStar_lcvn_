@@ -149,6 +149,7 @@ The only edits made after the deadline are:
 - one fix in `predict.py --score` (dev scoring only): `--refs` was ignored there and is now passed on. Test inference (`--splits test`) always used it;
 - `package.sh`, which assembles this release and refuses to include credential files.
 - documentation and evidence tooling that does not touch the model: `scenarios.py` with `docs/` (CMM-against-GRU comparison, scenario GIFs, learned-clock figure), `compare.py` and `reproduce.sh` (regenerate the submission and check it against the submitted file), and the repository's top-level `README.md`. The GRU controls `c_gru` and `gru_mir` were trained for that comparison on 2026-12-03.
+- robustness analysis that does not touch the submitted model: `robust.py` (corrupted pictures and instructions on held-out clips), `ood.sh` + `ood.py` (retraining with whole TartanDrive drives or days held out, or with one source removed; switches `WORLDNAV_FOLDS=recording|day` in `data.folds` and `WORLDNAV_EXCLUDE=<source>` in `train.build`, both off by default), `imagine.py` (a pretrained action world model, OpenNWM, imagines the view along each path; it was trained on the raw source datasets, so it is analysis only and feeds no model), `test_worldnav.py` (CPU checks of the clip rule, the left/right swap, the metric and the fold protocols).
 
 ## Post-deadline variant without retrieval (not the submission)
 

@@ -36,6 +36,10 @@ def main():
         print(f"| {label} | {row['cmm']['familiar']:.1f} | {row['cmm']['novel']:.1f} | {row['gru']['familiar']:.1f} | {row['gru']['novel']:.1f} |")
     OUT.mkdir(exist_ok=True)
     (OUT / 'ood.json').write_text(json.dumps(table, indent=1))
+    from worldnav import scenarios
+    scenarios.bars('ood', 'Score on that source when it is new to the model (held-out clips, no retrieval)', [r['novelty'] for r in table],
+                   {'CMM core': [r['cmm']['novel'] for r in table], 'GRU control': [r['gru']['novel'] for r in table]},
+                   'One seed per run. Unseen drives / days hold out different clips than the dev protocol.', top=90)
 
 
 if __name__ == '__main__':

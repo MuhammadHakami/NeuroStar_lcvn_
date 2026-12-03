@@ -11,9 +11,10 @@ export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0} PYTHONPATH=$PWD
 CORE=${1:-cmm}
 RUN="python -m worldnav.train --core $CORE --mirror --memory 0 --handover 0 --epochs 10 --eval-every 10 --eval-seen 0"
 mkdir -p logs
-$RUN --name ood_${CORE}_base > logs/ood_${CORE}_base.log 2>&1
-WORLDNAV_FOLDS=recording $RUN --name ood_${CORE}_rec > logs/ood_${CORE}_rec.log 2>&1
-WORLDNAV_FOLDS=day $RUN --name ood_${CORE}_day > logs/ood_${CORE}_day.log 2>&1
-for s in tartan huron recon gostanford scand; do
-  WORLDNAV_EXCLUDE=$s $RUN --name ood_${CORE}_no_$s > logs/ood_${CORE}_no_$s.log 2>&1
-done
+one() {   # one <protocol> [ENV=value]; a protocol whose log already ends with its scores is skipped, so the chain can be resumed
+  grep -q "test estimate" logs/ood_${CORE}_$1.log 2>/dev/null || env ${2:-_=} $RUN --name ood_${CORE}_$1 > logs/ood_${CORE}_$1.log 2>&1
+}
+one base
+one rec WORLDNAV_FOLDS=recording
+one day WORLDNAV_FOLDS=day
+for s in tartan huron recon gostanford scand; do one no_$s WORLDNAV_EXCLUDE=$s; done

@@ -191,10 +191,10 @@ def render(name, record, instruction):
     return OUT / f'{name}.gif'
 
 
-def bars(name, title, labels, series, note='', top=100.0):
+def bars(name, title, labels, series, note='', top=100.0, hues=None, fmt='{:.1f}'):
     """Grouped horizontal bars from zero -> docs/<name>.png. series: {legend: values per label}, in the fixed order blue, orange."""
-    hues = [COLOR['CMM'], COLOR['GRU']]
-    each, gap, left, right, head = 20, 16, 300, 70, 70 if len(series) > 1 else 46
+    hues = hues or [COLOR['CMM'], COLOR['GRU']]
+    each, gap, left, right, head = (20 if len(series) < 3 else 14), 16, 300, 70, 70 if len(series) > 1 else 46
     w, h = 780, head + len(labels) * (len(series) * each + gap) + (30 if note else 8)
     im = Image.new('RGB', (w * S, h * S), SURFACE)
     d = ImageDraw.Draw(im)
@@ -215,7 +215,7 @@ def bars(name, title, labels, series, note='', top=100.0):
                 continue
             x1 = left + (w - left - right) * values[i] / top
             d.rounded_rectangle([left * S, (y + k * each + 1) * S, x1 * S, (y + (k + 1) * each - 1) * S], radius=4 * S, fill=hue, corners=(False, True, True, False))
-            d.text(((x1 + 6) * S, (y + k * each + 3) * S), f'{values[i]:.1f}', font=font(11), fill=INK)
+            d.text(((x1 + 6) * S, (y + k * each + (each - 14) // 2) * S), fmt.format(values[i]), font=font(11), fill=INK)
     d.line([(left * S, (head - 4) * S), (left * S, (h - (30 if note else 8)) * S)], fill=MUTED, width=S)
     if note:
         d.text((16 * S, (h - 22) * S), note, font=font(10), fill=MUTED)

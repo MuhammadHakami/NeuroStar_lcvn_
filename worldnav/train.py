@@ -50,6 +50,7 @@ def parse():
     p.add_argument('--grounding', type=int, default=0, help='add SigLIP2 text-to-patch grounding maps')
     p.add_argument('--handover', type=int, default=1, help='add the tracker end-point proposal token')
     p.add_argument('--memory', type=int, default=8, help='retrieved memory tokens per episode (0 = no retrieval)')
+    p.add_argument('--augment', type=float, default=0.0, help='share of batches whose pictures are corrupted by robust.mixed (frozen encoders; retrieval tokens stay clean)')
     p.add_argument('--mirror', action='store_true', help='train on left-right mirrored episodes half of the time (live backbone only)')
     p.add_argument('--midway', type=float, default=0.0, help='share of training batches that start from an intermediate frame (live backbone only)')
     p.add_argument('--tartan-repeat', type=int, default=1, help='times a TartanDrive episode is seen per epoch (4%% of training, 44.5%% of test)')
@@ -237,6 +238,12 @@ def main():
         mirrored_load = (lambda n: vlm.raw_context(vlm.MODELS[args.backbone], n, args.scale, True, frozen_grid)) if live else (lambda n: inputs.load(n, args.grid, True))
         twin, twin_poses, *_ = build(args.fit, args.eval_seen, args.seed, mirrored_load, args.memory, True, hand=bool(args.handover), vlmfeat=bool(args.vlmfeat), depth=bool(args.depth))
         twin_answers, _ = catalog.encode(twin_poses, count)
+    noisy = {}
+    if args.augment:
+        from worldnav import robust
+        for flip in ((False, True) if args.mirror else (False,)):
+            noisy[flip] = build(args.fit, args.eval_seen, args.seed, lambda n, flip=flip: robust.augmented_load(n, args.grid, flip), args.memory, flip,
+                                hand=bool(args.handover), vlmfeat=bool(args.vlmfeat), depth=bool(args.depth))[0]
     midway = None
     if args.midway > 0 and not live:
         text = {n: [g for g, shared in zip(c.groups, c.per_image) if not shared] for n, c in ((n, inputs.load(n, args.grid)) for n, _ in members_of(args.fit))}
@@ -289,6 +296,7 @@ def main():
         running, used = np.zeros(4), 0
         for i in range(per_epoch):
             flip = args.mirror and bool(torch.rand(()) < 0.5)
+            dirty = bool(args.augment) and bool(torch.rand(()) < args.augment)
             if midway is not None and (torch.rand(()) < args.midway or used >= len(batches)):
                 raw, mid_answers, mid_steps = midway.batch(args.batch, flip) if live else midway.batch(args.batch)
                 loss, parts = model.loss(backbone(*raw[:3]) + raw[3:] if live else raw, mid_answers, mid_steps, midway=True)
@@ -298,9 +306,9 @@ def main():
             if rows is None:
                 pass
             elif flip:
-                loss, parts = model.loss(groups_of(rows, twin), twin_answers[rows], steps[rows])
+                loss, parts = model.loss(groups_of(rows, noisy[True] if dirty else twin), twin_answers[rows], steps[rows])
             else:
-                groups = groups_of(rows)
+                groups = groups_of(rows, noisy[False] if dirty else None)
                 loss, parts = model.loss(groups, answers[rows], steps[rows])
                 if args.video:
                     loss = loss + args.video * model.video_loss(video_frames[frame_row[rows]], steps[rows])

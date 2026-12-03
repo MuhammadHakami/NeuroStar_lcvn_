@@ -105,6 +105,38 @@ TEXT = {
 }
 
 
+def mixed(px, seed=0):
+    """Training-time corruption: every picture gets Gaussian noise (sigma 5..40), JPEG (quality 5..40) or blur (sigma 1, 2 or 3)."""
+    rng, g, out = np.random.default_rng(seed), torch.Generator().manual_seed(seed), px.clone()
+    kind = rng.integers(0, 5, len(px))                             # 0, 1: noise   2, 3: JPEG   4: blur
+    rows = np.flatnonzero(kind < 2)
+    sigma = torch.from_numpy(rng.uniform(5, 40, len(rows))).float().view(-1, 1, 1, 1)
+    out[rows] = (px[rows].float() + sigma * torch.randn(px[rows].shape, generator=g)).round().clamp(0, 255).byte()
+    rows = np.flatnonzero((kind == 2) | (kind == 3))
+    out[rows] = torch.cat([jpeg(px[i:i + 1], int(q)) for i, q in zip(rows, rng.integers(5, 41, len(rows)))])
+    strength = rng.integers(1, 4, len(px))
+    for s in (1, 2, 3):
+        rows = np.flatnonzero((kind == 4) & (strength == s))
+        out[rows] = chunked(lambda x, _, s=s: blur(x, _, float(s)))(px[rows])
+    return out
+
+
+def augmented_load(split, grid=4, mirror=False):
+    """`inputs.load` on pictures corrupted by `mixed` (the instruction is untouched); encodings are cached in data/cache/augment."""
+    from worldnav import inputs
+    home, folder = features.CACHE, features.CACHE / 'augment'
+    folder.mkdir(exist_ok=True)
+    for f in list(home.glob('text_*')) + list(home.glob('pixels_*')):
+        if not (folder / f.name).exists():
+            (folder / f.name).symlink_to(f.resolve())
+    clean = features.pixels
+    features.CACHE, features.pixels = folder, lambda s: mixed(clean(s))
+    try:
+        return inputs.load(split, grid, mirror)
+    finally:
+        features.CACHE, features.pixels = home, clean
+
+
 @contextmanager
 def corrupted(kind, fn, clean):
     """Make `features` see corrupted pictures or instructions, with its cache pointed at a scratch folder."""
@@ -152,10 +184,24 @@ def score(model, catalog, context_of, sets, n=32):
     return estimate, out['val_seen'], out['val_unseen'], np.concatenate(bearing)
 
 
+def figure(table, name='robustness'):
+    """docs/<name>.png: held-out estimate of the first two runs under every condition."""
+    from worldnav import scenarios
+    (a, b), names = list(table)[:2], list(next(iter(table.values())))
+    legend = {'c_mir': 'CMM core', 'c_gru': 'GRU control', 'c_aug': 'CMM core trained with corrupted pictures'}
+    scenarios.bars(name, 'Held-out estimate when the picture or the instruction is corrupted (nothing retrained)', names,
+                   {legend.get(a, a): [table[a][n]['estimate'] for n in names], legend.get(b, b): [table[b][n]['estimate'] for n in names]},
+                   'Every third val_seen trajectory + TartanDrive fold 0, 32 samples per episode, one seed.', top=70)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--runs', nargs='+', default=['c_mir', 'c_gru'])
+    p.add_argument('--out', default='robustness', help='name of the json and png written to docs/')
+    p.add_argument('--figure-only', action='store_true', help='redraw docs/robustness.png from docs/robustness.json')
     args = p.parse_args()
+    if args.figure_only:
+        return figure(json.loads((OUT / f'{args.out}.json').read_text()), args.out)
     sets = held_out()
     clean = {'pixels': {s: features.pixels(s) for s in SPLITS}, 'texts': {s: features.texts(s) for s in SPLITS}}
     models = {run: load_run(run) for run in args.runs}
@@ -176,7 +222,8 @@ def main():
             print(f'{kind:11s} {name:36s} ' + ' | '.join(f"{run} {table[run][name]['estimate']:.2f} ({table[run][name]['estimate'] - table[run]['clean']['estimate']:+.2f})"
                                                            for run in args.runs), flush=True)
     OUT.mkdir(exist_ok=True)
-    (OUT / 'robustness.json').write_text(json.dumps(table, indent=1))
+    (OUT / f'{args.out}.json').write_text(json.dumps(table, indent=1))
+    figure(table, args.out)
     print('clean       ' + ' | '.join(f"{run} {table[run]['clean']['estimate']:.2f}" for run in args.runs))
 
 
