@@ -1,0 +1,144 @@
+{
+ "cmm": "c_mir",
+ "gru": "c_gru",
+ "clock": {
+  "run": "mir_all",
+  "channels": 384,
+  "under_2_ticks": 0.4270833333333333,
+  "from_2_to_8_ticks": 0.4375,
+  "over_8_ticks": 0.13541666666666666,
+  "median_ticks": 2.192009925842285,
+  "longest_ticks": 348.43646240234375
+ },
+ "held_out": {
+  "in-domain": {
+   "episodes": 10806,
+   "CMM": {
+    "score": 40.6319975165958,
+    "success_rate": 0.5411808254673329,
+    "end_point_error_m": 1.827199033658536,
+    "distance_error": 0.3523908350242838,
+    "ate": 0.9373142758368289,
+    "rpe": 0.1529101977056808,
+    "stop_tick_error": 6.061724967610587,
+    "stop_within_2_ticks": 0.2866925781972978
+   },
+   "GRU": {
+    "score": 38.967401141615085,
+    "success_rate": 0.5201739774199519,
+    "end_point_error_m": 1.9096738948577892,
+    "distance_error": 0.3762047967156851,
+    "ate": 0.9946110302957106,
+    "rpe": 0.15804493112524282,
+    "stop_tick_error": 6.365352581898945,
+    "stop_within_2_ticks": 0.28493429576161394
+   },
+   "cmm_better": 0.45761613918193594,
+   "gru_better": 0.3589672404219878
+  },
+  "TartanDrive": {
+   "episodes": 900,
+   "CMM": {
+    "score": 65.49741840145376,
+    "success_rate": 0.5311111111111111,
+    "end_point_error_m": 1.7971861915852874,
+    "distance_error": 0.11643146311513711,
+    "ate": 1.6171086129971723,
+    "rpe": 0.2596851666556009,
+    "stop_tick_error": 2.8933333333333335,
+    "stop_within_2_ticks": 0.5555555555555556
+   },
+   "GRU": {
+    "score": 62.99940979303243,
+    "success_rate": 0.45444444444444443,
+    "end_point_error_m": 1.9345276406934797,
+    "distance_error": 0.12898904551672144,
+    "ate": 1.7182734791506507,
+    "rpe": 0.26108466312842904,
+    "stop_tick_error": 2.6955555555555555,
+    "stop_within_2_ticks": 0.6044444444444445
+   },
+   "cmm_better": 0.47333333333333333,
+   "gru_better": 0.3611111111111111
+  }
+ },
+ "clips": [
+  {
+   "gif": "huron_1.gif",
+   "id": "Dec-09-2022-bww8_00000011_1_4_0_1",
+   "source": "huron",
+   "instruction": "Proceed straight ahead through the wide, carpeted hallway with curved walls and overhead lighting. A person in a red shirt walks away from you on the left side. Continue moving forward past a yellow box with a black symbol on it, positioned near a large gray door on the right. Keep walking straight until you reach the end of this section and stop.",
+   "true_count": 12,
+   "CMM_count": 13,
+   "GRU_count": 10,
+   "CMM_score": 69.73216717449112,
+   "GRU_score": 4.246990900448927
+  },
+  {
+   "gif": "recon_1.gif",
+   "id": "jackal_2019-08-13-14-16-43_1_r00_2_0_2",
+   "source": "recon",
+   "instruction": "Walk straight along the path past the long building on the left. Turn right at the large white building and continue to the yellow building with the blue door, then stop.",
+   "true_count": 23,
+   "CMM_count": 24,
+   "GRU_count": 20,
+   "CMM_score": 69.17124060044073,
+   "GRU_score": 2.7337173006441198
+  },
+  {
+   "gif": "gostanford_1.gif",
+   "id": "no23vcF_83_0_2_0_0",
+   "source": "gostanford",
+   "instruction": "Walk straight forward a short distance and stop.",
+   "true_count": 12,
+   "CMM_count": 6,
+   "GRU_count": 10,
+   "CMM_score": 95.74188087966031,
+   "GRU_score": 27.596262315890467
+  },
+  {
+   "gif": "scand_1.gif",
+   "id": "random_mdps_B_Spot_Thompson_Thompson_Sat_Nov_13_100_0_8_0_0",
+   "source": "scand",
+   "instruction": "Walk straight along the path, turn left, then turn right, and stop near the tree.",
+   "true_count": 13,
+   "CMM_count": 10,
+   "GRU_count": 17,
+   "CMM_score": 75.00422994628187,
+   "GRU_score": 0.0
+  },
+  {
+   "gif": "tartan_1.gif",
+   "id": "20210903_265_0001_00_2",
+   "source": "tartan",
+   "instruction": "Drive straight along the dirt path surrounded by trees and bushes, then stop.",
+   "true_count": 20,
+   "CMM_count": 25,
+   "GRU_count": 20,
+   "CMM_score": 79.20504105205536,
+   "GRU_score": 14.627710974085412
+  },
+  {
+   "gif": "tartan_2.gif",
+   "id": "20210829_18_0001_15_1",
+   "source": "tartan",
+   "instruction": "Start on a gravel clearing surrounded by dense green bushes and trees. Turn right onto a dark, muddy dirt road that curves gently through the vegetation. Follow the tire tracks along the road, keeping the grassy field to your left and the tree line to your right. Continue forward along the path until you reach a point further down the road, then stop.",
+   "true_count": 20,
+   "CMM_count": 10,
+   "GRU_count": 20,
+   "CMM_score": 85.26140826943619,
+   "GRU_score": 27.795972442755723
+  },
+  {
+   "gif": "counter_example.gif",
+   "id": "random_mdps_A_Spot_AHG_AHG_Mon_Nov_8_27_2_3_0_0",
+   "source": "scand",
+   "instruction": "Walk straight along the paved path. Continue forward past the trees and the person walking on the left, then stop near the end of the visible path.",
+   "true_count": 11,
+   "CMM_count": 18,
+   "GRU_count": 11,
+   "CMM_score": 14.014438179379624,
+   "GRU_score": 94.87586585416778
+  }
+ ]
+}

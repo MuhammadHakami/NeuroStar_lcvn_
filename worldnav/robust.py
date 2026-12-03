@@ -1,0 +1,184 @@
+"""Input-perturbation robustness on held-out clips: how much score survives a corrupted picture or instruction?
+
+Every condition re-encodes the held-out pictures (or instructions) after the corruption, runs the frozen
+encoders and the trained head on them, and scores the decision exactly. Nothing is retrained.
+
+    python -m worldnav.robust --runs c_mir c_gru        # -> worldnav/docs/robustness.json and a table
+
+Held-out set: every third val_seen trajectory (all its instruction styles) and TartanDrive fold 0.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import shutil
+from contextlib import contextmanager
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+from PIL import Image
+
+from worldnav import data, decide, features, metric, train
+from worldnav.predict import DEVICE, load_run
+
+OUT = Path(__file__).parent / 'docs'
+SPLITS = ('val_seen', 'val_unseen')
+
+
+def chunked(fn):
+    """Apply a float-picture function [n, 3, H, W] in 0..255 on the GPU, 512 pictures at a time."""
+    def run(px):
+        g = torch.Generator(device=DEVICE).manual_seed(0)
+        return torch.cat([fn(px[i:i + 512].to(DEVICE).float(), g).round().clamp(0, 255).byte().cpu() for i in range(0, len(px), 512)])
+    return run
+
+
+def blur(x, _, sigma=2.0):
+    r = int(3 * sigma)
+    k = torch.exp(-torch.arange(-r, r + 1, device=x.device).float() ** 2 / (2 * sigma ** 2)); k = (k / k.sum())
+    x = F.conv2d(F.pad(x, (r, r, 0, 0), mode='replicate'), k.view(1, 1, 1, -1).repeat(3, 1, 1, 1), groups=3)
+    return F.conv2d(F.pad(x, (0, 0, r, r), mode='replicate'), k.view(1, 1, -1, 1).repeat(3, 1, 1, 1), groups=3)
+
+
+def occlude(x, g):
+    """A black block of a quarter of the picture at a random place."""
+    h, w = x.shape[2] // 2, x.shape[3] // 2
+    top = torch.randint(0, x.shape[2] - h + 1, (len(x),), generator=g, device=x.device)
+    left = torch.randint(0, x.shape[3] - w + 1, (len(x),), generator=g, device=x.device)
+    rows, cols = torch.arange(x.shape[2], device=x.device), torch.arange(x.shape[3], device=x.device)
+    mask = ((rows >= top[:, None]) & (rows < top[:, None] + h))[:, :, None] & ((cols >= left[:, None]) & (cols < left[:, None] + w))[:, None, :]
+    return x * ~mask[:, None]
+
+
+def jpeg(px, quality=10):
+    out = []
+    for p in px:
+        buffer = io.BytesIO()
+        Image.fromarray(p.permute(1, 2, 0).numpy()).save(buffer, 'JPEG', quality=quality)
+        out.append(torch.from_numpy(np.asarray(Image.open(buffer).convert('RGB')).copy()).permute(2, 0, 1))
+    return torch.stack(out)
+
+
+def shift(x, _, share=0.1):
+    """The camera pointing 10% of the width to the left: content moves right, the edge is repeated."""
+    d = int(x.shape[3] * share)
+    return F.pad(x, (d, 0, 0, 0), mode='replicate')[..., :x.shape[3]]
+
+
+def words(fn):
+    def run(sentences):
+        rng = np.random.default_rng(0)
+        return [' '.join(fn(s.split(), rng)) or '.' for s in sentences]
+    return run
+
+
+def typo(tokens, rng):
+    out = []
+    for w in tokens:
+        if len(w) >= 4 and rng.random() < 0.2:
+            i = rng.integers(1, len(w) - 2)
+            w = w[:i] + w[i + 1] + w[i] + w[i + 2:]
+        out.append(w)
+    return out
+
+
+PICTURE = {
+    'darker (x0.5)': chunked(lambda x, g: x * 0.5),
+    'brighter (x1.5)': chunked(lambda x, g: x * 1.5),
+    'grayscale': chunked(lambda x, g: x.mean(1, keepdim=True).expand_as(x)),
+    'Gaussian blur (sigma 2 px)': chunked(blur),
+    'Gaussian noise (sigma 25)': chunked(lambda x, g: x + 25 * torch.randn(x.shape, generator=g, device=x.device)),
+    'JPEG quality 10': jpeg,
+    'camera shifted 10% sideways': chunked(shift),
+    'quarter of the picture blacked out': chunked(occlude),
+}
+TEXT = {
+    'typos in 20% of the words': words(typo),
+    '30% of the words dropped': words(lambda t, rng: [w for w in t if rng.random() >= 0.3]),
+    'no instruction': lambda sentences: ['.' for _ in sentences],
+    "another episode's instruction": lambda sentences: [sentences[i] for i in np.random.default_rng(0).permutation(len(sentences))],
+    'left and right swapped': lambda sentences: [features.mirror_text(s) for s in sentences],
+}
+
+
+@contextmanager
+def corrupted(kind, fn, clean):
+    """Make `features` see corrupted pictures or instructions, with its cache pointed at a scratch folder."""
+    scratch = features.CACHE / 'robust_scratch'
+    shutil.rmtree(scratch, ignore_errors=True); scratch.mkdir(parents=True)
+    for f in features.CACHE.glob(('text_' if kind == 'picture' else 'image_') + '*'):      # the untouched modality
+        (scratch / f.name).symlink_to(f.resolve())
+    saved = (features.CACHE, features.pixels, features.texts)
+    features.CACHE = scratch
+    if kind == 'picture':
+        features.pixels = lambda split: fn(clean['pixels'][split])
+    else:
+        features.texts = lambda split: fn(clean['texts'][split])
+    try:
+        yield
+    finally:
+        features.CACHE, features.pixels, features.texts = saved
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def held_out():
+    seen, unseen = data.load('val_seen'), data.load('val_unseen')
+    return {'val_seen': (seen, np.flatnonzero(seen.traj_index % 3 == 0)),
+            'val_unseen': (unseen, np.flatnonzero(data.folds(unseen, 5)[unseen.traj_index] == 0))}
+
+
+@torch.no_grad()
+def score(model, catalog, context_of, sets, n=32):
+    """-> (test estimate, in-domain score, TartanDrive score, end bearings of the decisions in degrees)."""
+    torch.manual_seed(0)
+    out, bearing = {}, []
+    for name, (split, rows) in sets.items():
+        context = context_of(name)
+        chosen, count = [], []
+        for start in range(0, len(rows), 192):
+            r = torch.as_tensor(rows[start:start + 192], device=DEVICE)
+            p, c = decide.pick(*decide.candidates(model, catalog, context.batch(r), n), 'smooth')
+            chosen.append(p.cpu()); count.append(c.cpu())
+        chosen, count = torch.cat(chosen).double().numpy(), torch.cat(count).numpy()
+        ti = split.traj_index[rows]
+        out[name] = 100 * metric.score_pairs(chosen, count, split.poses[ti], split.length[ti])[:, 0].mean()
+        end = chosen[np.arange(len(count)), count - 1]
+        bearing.append(np.degrees(np.arctan2(end[:, 1], end[:, 0])))
+    estimate = (1 - train.TEST_SHARE_TARTAN) * out['val_seen'] + train.TEST_SHARE_TARTAN * out['val_unseen']
+    return estimate, out['val_seen'], out['val_unseen'], np.concatenate(bearing)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--runs', nargs='+', default=['c_mir', 'c_gru'])
+    args = p.parse_args()
+    sets = held_out()
+    clean = {'pixels': {s: features.pixels(s) for s in SPLITS}, 'texts': {s: features.texts(s) for s in SPLITS}}
+    models = {run: load_run(run) for run in args.runs}
+    table = {run: {} for run in args.runs}
+    base = {}
+    for run, loaded in models.items():
+        *numbers, base[run] = score(*loaded, sets)
+        table[run]['clean'] = dict(zip(('estimate', 'in_domain', 'tartan'), numbers))
+    for kind, conditions in (('picture', PICTURE), ('instruction', TEXT)):
+        for name, fn in conditions.items():
+            with corrupted(kind, fn, clean):
+                for run, loaded in models.items():
+                    *numbers, bearing = score(*loaded, sets)
+                    table[run][name] = dict(zip(('estimate', 'in_domain', 'tartan'), numbers))
+                    if name == 'left and right swapped':          # of the decisions that turned, how many changed side
+                        turned = np.abs(base[run]) > 15
+                        table[run][name]['turns_that_changed_side'] = float(np.mean(np.sign(bearing[turned]) != np.sign(base[run][turned])))
+            print(f'{kind:11s} {name:36s} ' + ' | '.join(f"{run} {table[run][name]['estimate']:.2f} ({table[run][name]['estimate'] - table[run]['clean']['estimate']:+.2f})"
+                                                           for run in args.runs), flush=True)
+    OUT.mkdir(exist_ok=True)
+    (OUT / 'robustness.json').write_text(json.dumps(table, indent=1))
+    print('clean       ' + ' | '.join(f"{run} {table[run]['clean']['estimate']:.2f}" for run in args.runs))
+
+
+if __name__ == '__main__':
+    main()

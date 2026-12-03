@@ -1,372 +1,297 @@
-<h1 align="center">
-  <strong>[NeurIPS 2026 Oral] 🔮 Language-Conditioned World Modeling for Visual Navigation</strong>
-</h1>
+# NeuroStars: a ticking memory for language-conditioned navigation
 
-<p align="center">
-  Yifei Dong<sup>1,*</sup>,
-  Fengyi Wu<sup>1,*</sup>,
-  Yilong Dai<sup>1</sup>,
-  Lingdong Kong<sup>2</sup>,
-  Guangyu Chen<sup>1</sup>,
-  Yetong Sha<sup>1</sup>,
-  Qiyu Hu<sup>1</sup>, <br>
-  Feng Liu<sup>3</sup>,
-  Siyu Huang<sup>4</sup>,
-  Qi Dai<sup>5</sup>,
-  Zhi-Qi Cheng<sup>1,†</sup>
-  <br><br>
-  <sup>1</sup>University of Washington,
-  <sup>2</sup>National University of Singapore,
-  <sup>3</sup>Drexel University, <br>
-  <sup>4</sup>Clemson University,
-  <sup>5</sup>Microsoft Research
-</p>
+**RoboWorld Challenge 2026, Track 1 (WorldNav).** Team NeuroStars, CodaBench user `mohhakami`.
+Final Phase 2 submission **1075051**, score **57.611**.
 
-<p align="center">
-  <a href="https://arxiv.org/abs/2603.26741" target="_blank">
-    <img src="https://img.shields.io/badge/ArXiv-2603.26741-red">
-  </a>
-  <a href="https://github.com/F1y1113/LCVN" target="_blank">
-    <img src="https://img.shields.io/badge/Project-LCVN-blue">
-  </a>
-  <a href="https://huggingface.co/datasets/fly1113/LCVN" target="_blank">
-    <img src="https://img.shields.io/badge/Dataset-LCVN_Dataset-yellow?logo=huggingface&logoColor=white">
-  </a>
-  <a href="https://github.com/F1y1113/LCVN" target="_blank">
-    <img src="https://img.shields.io/badge/License-MIT-green">
-  </a>
-</p>
-<p align="center">
-  <img src="assets/lcvn.jpg" alt="task" width="660"/>
-</p>
+One picture and one sentence go in; a trajectory of up to 31 poses comes out. Our model answers with a
+small recurrent head that **ticks once per pose** and carries two memories through time, the
+Continuous Memory Machine (CMM). This page tells that story: the problem, the architecture, the
+evidence that the CMM is the part that keeps time, and the few lines that regenerate the submission.
 
-## 📰 News
+![The CMM head against a GRU control on a held-out RECON clip](worldnav/docs/recon_1.gif)
 
-- **[2026-09]** 🏆 We are organizing the [**WorldNav track**](https://f1y1113.github.io/worldnav-challenge/) of the [RoboWorld Challenge 2026](https://roboworld2026.github.io/), affiliated with the [RoboPAD Workshop](https://robotpad2026.github.io/) at NeurIPS 2026. Join us in advancing world modeling for navigation, participants from all backgrounds are welcome!
-- **[2026-09]** 🎉 [LCVN](https://arxiv.org/abs/2603.26741) has been accepted to **NeurIPS 2026** as an **Oral** presentation!
-- **[2026-03]** 🚀 We introduce [LCVN](https://github.com/UWMILab/LCVN), connecting language grounding, future-state prediction, and action generation for visual navigation, with a benchmark of **39,016 trajectories** and **117,048 human-verified instructions**. Check out our [Technical Report](https://arxiv.org/abs/2603.26741)!
+RECON, outdoor. The instruction asks for a right turn at the white building. The CMM bends with the recorded path and stops beside its end; the GRU keeps going straight. Recorded 23 poses; CMM 24 poses, score 69; GRU 20 poses, score 3. Clip `jackal_2019-08-13-14-16-43_1_r00_2_0_2`.
 
-**LCVN** studies language-conditioned visual navigation, where an embodied agent follows natural language instructions based solely on an initial egocentric observation without access to goal images or intermediate environmental feedback. We formulate this as open-loop trajectory prediction conditioned on linguistic instructions and introduce the **LCVN Dataset**, a benchmark of 39,016 trajectories and 117,048 human-verified instructions spanning diverse environments and instruction styles. We propose two complementary model families: **LCVN-WM + LCVN-AC**, combining a diffusion-based world model with a latent-space actor–critic agent trained via intrinsic rewards, and **LCVN-Uni**, an autoregressive multimodal architecture that jointly predicts actions and future observations in a single forward pass.
+*One held-out clip, tick by tick. Black is the recorded path, blue is our CMM head, orange is the same
+model with a plain GRU core. The model saw only the first frame and the sentence above it.*
 
----
+| | |
+|---|---|
+| Full technical reference (every hyperparameter, data split, retrieval details, compute) | [`worldnav/README.md`](worldnav/README.md) |
+| Regenerate the submitted file from the released weights | [Reproduce](#reproduce-in-a-few-lines) |
+| The LCVN baseline this repository started from | [`README_LCVN.md`](README_LCVN.md) |
 
-## 📑 Table of Contents
+## 1. The problem is a timing problem
 
-- [LCVN](#lcvn)
-  - [Table of Contents](#-table-of-contents)
-  - [Getting Started](#-getting-started)
-  - [LCVN Dataset](#-lcvn-dataset)
-  - [LCVN-WM](#-lcvn-wm)
-  - [LCVN-AC](#-lcvn-ac)
-  - [LCVN-Uni](#-lcvn-uni)
-  - [Citation](#-citation)
+A WorldNav episode gives the agent its first RGB frame and an instruction such as *"Walk straight,
+turn left, and stop near the glass wall."* The agent must output every action up to the stop. It
+never sees a second frame.
 
----
+The official score multiplies a route term, a heading term and a completion term. The route term is
+close to *1 − (end-point error ÷ path span)*, and overshooting is punished twice. Measured on
+held-out clips, the largest single loss is therefore not *where* to go but **when to stop and how
+far to have travelled by then**. The chart gives the true path with one thing changed; the clip below
+it is the problem in one instruction: *"a short distance"*.
 
-## 🚀 Getting Started
+![What the score rewards](worldnav/docs/budget.png)
 
-Clone the repository and enter the project directory:
+![gostanford_1](worldnav/docs/gostanford_1.gif)
+
+GoStanford, indoor. "Walk straight forward a short distance and stop." The CMM takes the instruction at its word; the GRU runs well past the recorded end. Recorded 12 poses; CMM 6 poses, score 96; GRU 10 poses, score 28. Clip `no23vcF_83_0_2_0_0`.
+
+A model for this task has to keep count. That is what we built the head around.
+
+## 2. The idea: a System-One head with a memory clock
+
+The LCVN baseline pairs a diffusion world model with an actor-critic agent (LCVN-WM + LCVN-AC), or
+predicts actions and future frames jointly (LCVN-Uni). We kept the baseline's data, splits and
+action format, and put a different action predictor on top of frozen pretrained encoders: a
+**temporal System-One decision head** (after arXiv:2611.27489). It is a fast head that does not
+deliberate over a generated future; it answers a small fixed set of questions at every tick. No
+trained baseline policy weights were released, so none are used.
+
+At tick *t* the head answers four questions about pose *t*:
+
+| Question | Options | Skill it carries |
+|---|---|---|
+| Stop here? | yes / no | timing of the end |
+| How long is the next step? | 128 bins | pace |
+| How much does the travel direction bend? | 127 bins | steering |
+| Where does the robot face relative to travel? | 127 bins | facing |
+
+![64 sampled trajectories, then the decision](worldnav/docs/belief.gif)
+
+*The head does not output one path. It samples many (here 64, light blue), each stopping at its own
+tick, and the decision step submits the one with the best expected official score against all the
+others. The recorded path (black) is shown only afterwards.*
+
+Any sequence of answers renders to a valid trajectory, so the head cannot produce an illegal output.
+The temporal core that carries the episode from tick to tick is the
+[Continuous Memory Machine](https://github.com/SakanaAI/continuous-memory-machines) cell. It has no
+released weights; it is trained here.
+
+## 3. Architecture: backbone, neck, head
+
+```mermaid
+flowchart LR
+  subgraph IN["Inputs"]
+    P["first RGB frame, 256x160"]
+    T["instruction"]
+  end
+  subgraph BB["Backbone (frozen)"]
+    D["DINOv2-L: 16 patch tokens + class token"]
+    S["SigLIP2-so400m: 16 patch tokens + pooled token"]
+    E["3 text encoders: 2 tokens each"]
+    R["retrieval memory: 12 + 1 tokens"]
+  end
+  subgraph NK["Neck (trained)"]
+    J["per group: LayerNorm, Linear to 384; token-kind embedding; LayerNorm"]
+  end
+  subgraph HD["Head (trained), one tick per pose"]
+    L[("long-term memory, 53 x 384")]
+    C["CMM cell: synapse, short-term memory, memory transformer, neuron-level models, synchroniser"]
+    Q["4 answer heads: stop, step length, bend, facing"]
+    L <--> C
+    C --> Q
+    Q -- "previous answers + pose so far" --> C
+  end
+  P --> D
+  P --> S
+  P --> R
+  T --> E
+  D --> J
+  S --> J
+  E --> J
+  R --> J
+  J --> L
+  Q --> M["decision: best expected score over pooled samples"]
+  M --> O["trajectory"]
+```
+
+Shapes below are per episode for the submitted model `mir_all` (7.35M trained parameters). The other
+three submitted models differ only in their inputs; see the [technical reference](worldnav/README.md#method).
+
+| Stage | Layer | Output | Trained parameters |
+|---|---|---|---|
+| **Backbone** (frozen) | DINOv2-large, 224 px: patch map pooled to 4×4, plus class token | 17 × 1024 | 0 |
+| | SigLIP2-so400m, 224 px: patch map pooled to 4×4, plus pooled token | 17 × 1152 | 0 |
+| | Qwen3-Embedding-0.6B, BGE-large-en-v1.5, GTE-ModernBERT-base: mean and class/last token | 2 × 1024, 2 × 1024, 2 × 768 | 0 |
+| | Retrieval memory over the released trajectories ([details and caveat](#5-what-the-submitted-model-also-used-retrieval)) | 12 × 309, 1 × 130 | 0 |
+| **Neck** | Per group: LayerNorm → Linear(width → 384) | 53 × 384 | 4.03M |
+| | Learned token-kind embedding (one per token), LayerNorm | 53 × 384 | 0.02M |
+| **Head: input of tick *t*** | Embeddings of the three previous answers, tick embedding, Linear over the pose reached so far (x, y, distance, direction, Fourier features), Linear over the mean context | 384 | 0.34M |
+| **Head: CMM cell** | Synapse MLP: [input, previous activation] → pre-activation | 384 | 0.44M |
+| | Short-term memory: every neuron's last 10 pre-activations (first in, first out) | 384 × 10 | 0 |
+| | Memory transformer, 2 layers, 8 heads, over [sink, 53 long-term tokens, 10 short-term slots]; rewrites both memories | 64 × 384 | 1.80M |
+| | Neuron-level models: each neuron applies its own private weights to its own 10-tick history | 384 | 0.01M |
+| | Synchroniser: 384 neuron pairs, each averaged over time with its own learned decay | 384 | <0.01M |
+| **Head: answers** | Linear(384 → 1) stop; Linear(384 → 128 / 127 / 127) length, bend, facing | 1 + 382 logits | 0.15M |
+| **Decision** | 512 sampled trajectories per episode from the four models; submit the one with the highest expected official score against the pool | one trajectory (recorded clips have 8–31 poses) | 0 |
+
+Training is teacher-forced on the recorded trajectory: binary cross-entropy for the stop at each tick
+plus cross-entropy for each question. AdamW, learning rate 5e-4, batch 512, 10 epochs, 11–22 minutes
+per model on one GPU.
+
+## 4. The CMM tick, read as NeuroAI
+
+The CMM is the only place in the model where time exists, so it is worth saying exactly what happens
+in one tick and why we wanted a brain-inspired cell there. These are design inspirations, not claims
+that the model is a simulation of cortex.
+
+| In the cell | Biological reading | What it does for navigation |
+|---|---|---|
+| **Long-term memory** (53 tokens), initialised once from the backbone | A stored scene and goal, consolidated before acting | Perception is read once and stays available at every tick; the head never re-encodes the picture |
+| **Short-term memory** (each neuron's last 10 pre-activations) | Working memory as a trace of recent activity | The head knows what it just did: recent step lengths and bends |
+| **Memory transformer** over both memories, every tick | Exchange between working memory and long-term store | The stored goal is re-read in the light of progress; progress is written back |
+| **Neuron-level models** (private weights per neuron over its own history) | Neurons as temporal filters, not memoryless units | Each unit can respond to a *pattern over ticks*, such as "has been turning for three steps" |
+| **Synchronisation with a learned decay per neuron pair** | Neural synchrony as the code, integrated at many timescales | This is the **clock**: pairs with fast decay report the last tick, pairs with slow decay integrate the whole episode. The stop and pace answers read this vector |
+| **One tick = one pose**, with the pose reached so far fed back | Action–perception loop | The head's own motion is its sense of elapsed distance |
+
+![Learned memory horizons of the synchroniser](worldnav/docs/clock.png)
+
+*The clock the model learned.* Each of the 384 synchrony channels has a learned decay rate. The plot
+shows the resulting memory horizon in ticks for the submitted model `mir_all`: 43% of the channels
+remember under 2 ticks, 44% between 2 and 8 ticks, and 14% more than 8 ticks, up to the whole clip.
+The decay rates start uniformly spread (31% under 2 ticks, 13% over 8); training moved channels
+toward the short end and kept the long ones. So the head reads a mix of "what just happened" and
+"how long this has been going on" at every tick.
+
+## 5. What the submitted model also used: retrieval
+
+The submitted model receives 12 memory tokens and 1 handover token built from the released LCVN
+trajectories that look most like the test picture. They are inputs to the head; no trajectory is
+copied to the output. On held-out data they moved the test estimate from 50.33 to 53.80. The full
+mechanism is documented in the [technical reference](worldnav/README.md#retrieval).
+
+After the deadline the organizers clarified that a test sample may use only its own frame and
+instruction, without information from adjacent released segments. Our retrieval tokens read exactly
+such segments. We therefore also provide, **clearly separated and never submitted**, a variant with
+no retrieval at all ([details](worldnav/README.md#post-deadline-variant-without-retrieval-not-the-submission)).
+It keeps the same CMM head, adds a LoRA-tuned Qwen3-VL-2B backbone member, and reaches a held-out
+estimate of 55.40 against 55.67 for the submitted pool.
+
+![Submitted pool and the variant without retrieval](worldnav/docs/variants.png)
+
+ The per-episode numbers and the GIFs in the
+next section use models **without retrieval**, so what they show is the head alone.
+
+## 6. Evidence: what the CMM adds over a plain recurrent core
+
+The control swaps the CMM for a GRU that attends over the same context tokens. Everything else is
+identical: inputs, neck, question heads, loss, schedule, seed.
+
+![CMM against GRU](worldnav/docs/ablation.png)
+
+**Whole model, held-out estimate** (all of `val_seen` + TartanDrive fold 0; mirrored-view samples and expected-score decision for both; one seed each):
+
+| Recipe | CMM | GRU control | Gain |
+|---|---|---|---|
+| Without retrieval (`c_mir` vs `c_gru`) | 51.70 | 49.66 | +2.04 |
+| With retrieval, the submitted recipe (`mir_v1` vs `gru_mir`) | 54.70 | 53.02 | +1.68 |
+| First ablation, 12 epochs, no mirroring (`cmm_v1` vs `gru_v1`, 800-clip subsample) | 50.33 | 48.32 | +2.01 |
+
+The CMM costs more to train (about 45 s per epoch against 10 s for the GRU) and wins in every recipe we ran.
+
+**Where the gain is** (without retrieval, per held-out episode: 10,806 in-domain, 900 TartanDrive):
+
+| | In-domain CMM | In-domain GRU | TartanDrive CMM | TartanDrive GRU |
+|---|---|---|---|---|
+| Official score | 40.63 | 38.97 | 65.50 | 63.00 |
+| Success rate (end within the threshold) | 0.541 | 0.520 | 0.531 | 0.454 |
+| End-point error, m | 1.83 | 1.91 | 1.80 | 1.93 |
+| Distance-travelled error, median share of the true length | 0.352 | 0.376 | 0.116 | 0.129 |
+| ATE, pose by pose | 0.937 | 0.995 | 1.617 | 1.718 |
+| RPE, step by step | 0.153 | 0.158 | 0.260 | 0.261 |
+| Stop-tick error, poses | 6.06 | 6.37 | 2.89 | 2.70 |
+| Stop within 2 ticks of the recording | 0.287 | 0.285 | 0.556 | 0.604 |
+
+Read honestly, this says two things.
+
+- **The CMM is better at being in the right place at the right tick.** End-point error, distance travelled and the pose-by-pose error (ATE) all improve on both halves, and the TartanDrive success rate rises from 0.454 to 0.531. The CMM wins 46% of in-domain episodes and loses 36%; on TartanDrive 47% against 36%.
+- **It is not better at the pose count itself.** The stop-tick error is marginally better in-domain (6.06 against 6.37 poses) and slightly worse on TartanDrive (2.89 against 2.70). With one frame as input, the number of poses in a clip is close to unknowable for any core (clips are cut at arbitrary times); what a core can control is the distance covered by the time it stops, and that is where the CMM helps.
+
+### Scenarios
+
+Each GIF plays one held-out clip. Left: the recorded frames (the model saw only frame 0). Right: a
+bird's-eye view in which the recorded path and both predictions advance one pose per tick. Bottom:
+the tick clock, with a square where each one stops.
+
+The clips are chosen by a rule in [`worldnav/scenarios.py`](worldnav/scenarios.py), not by hand: per
+data source, the held-out clip of at least 12 poses with the largest CMM score gain (two for
+TartanDrive). They are therefore the CMM's best cases, not typical ones; the table above is the
+typical picture. The last GIF is the opposite case, the clip where the GRU beats the CMM by the most.
+The RECON and GoStanford clips chosen by the same rule open this page and section 1.
+
+![tartan_2](worldnav/docs/tartan_2.gif)
+
+TartanDrive, off-road. A right turn onto a dirt road. The CMM traces the recorded curve; note that it gets there in fewer, longer steps, so its tick count is off while its path is right. The GRU drives straight on. Recorded 20 poses; CMM 10 poses, score 85; GRU 20 poses, score 28. Clip `20210829_18_0001_15_1`.
+
+![tartan_1](worldnav/docs/tartan_1.gif)
+
+TartanDrive, off-road. Straight along a path, then stop. The CMM ends next to the recorded end; the GRU runs well past it. Recorded 20 poses; CMM 25 poses, score 79; GRU 20 poses, score 15. Clip `20210903_265_0001_00_2`.
+
+![huron_1](worldnav/docs/huron_1.gif)
+
+HuRoN, indoor corridor. Both go straight; the CMM stops where the recording stops, the GRU travels about twice as far. Recorded 12 poses; CMM 13 poses, score 70; GRU 10 poses, score 4. Clip `Dec-09-2022-bww8_00000011_1_4_0_1`.
+
+![scand_1](worldnav/docs/scand_1.gif)
+
+SCAND, crowd outdoors. A short path with two turns. The CMM stays short; the GRU overshoots. Recorded 13 poses; CMM 10 poses, score 75; GRU 17 poses, score 0. Clip `random_mdps_B_Spot_Thompson_Thompson_Sat_Nov_13_100_0_8_0_0`.
+
+![counter_example](worldnav/docs/counter_example.gif)
+
+**Counter-example**, SCAND: the clip where the GRU beats the CMM by the most. Here the CMM is the one that travels too far. Recorded 11 poses; CMM 18 poses, score 14; GRU 11 poses, score 95. Clip `random_mdps_A_Spot_AHG_AHG_Mon_Nov_8_27_2_3_0_0`.
+
+Regenerate the table and the GIFs:
 
 ```bash
-git clone https://github.com/UWMILab/LCVN.git
-cd LCVN
+python -m worldnav.train --name c_mir --mirror --memory 0 --handover 0 --epochs 10               # CMM
+python -m worldnav.train --name c_gru --mirror --memory 0 --handover 0 --epochs 10 --core gru    # control
+python -m worldnav.scenarios --cmm c_mir --gru c_gru
 ```
 
----
+## Reproduce in a few lines
 
-## 🗂️ LCVN Dataset
-
-
-### Data Preparation
-
-We host the LCVN dataset on Hugging Face: [fly1113/LCVN](https://huggingface.co/datasets/fly1113/LCVN).
-
-<details>
-<summary>Details: Dataset overview, instruction styles, and splits</summary>
-<p>LCVN is a language-conditioned visual navigation dataset for open-loop trajectory generation. Given an initial egocentric observation and a natural language instruction, the agent is required to generate the future navigation trajectory without intermediate environmental feedback.</p>
-<p>The full LCVN benchmark contains 39,016 trajectories and 117,048 human-verified instructions. Each trajectory is annotated with three instruction styles:</p>
-<ul>
-<li><strong>Concise</strong>: short instructions containing essential directional cues.</li>
-<li><strong>Intricate</strong>: detailed instructions describing visual context, objects, people, and scene layout.</li>
-<li><strong>Landmark-grounded</strong>: instructions explicitly anchored to salient environmental landmarks.</li>
-</ul>
-<p>The current Hugging Face release contains three splits:</p>
-<ul>
-<li><code>train.tar</code>: training split.</li>
-<li><code>val_seen.tar</code>: validation split from seen environments.</li>
-<li><code>val_unseen.tar</code>: validation split from unseen environments.</li>
-</ul>
-<p>Go Stanford, ReCon, SCAND, and HuRoN are used for training and in-domain evaluation, while TartanDrive is reserved for unseen-environment evaluation.</p>
-</details>
-
-To download and extract all released splits into `data/lcvn/` with a single command:
+Verified on 2026-12-02: the regenerated file has **15,303 of 15,303 episodes identical** to
+submission 1075051 (log in `worldnav/docs/repro/`).
 
 ```bash
-bash download_data.sh
+# 0. code, environment, weights (unzip the release so that runs/ and submission/ sit next to worldnav/)
+git clone https://github.com/SakanaAI/continuous-memory-machines external/cmm && git -C external/cmm checkout 2bdb6a4d9720aa5014cdb13fc9edcea701952fc7
+uv venv --python 3.10 && source .venv/bin/activate && uv pip install -r worldnav/requirements.txt
+
+# 1. data and frozen features: steps 1 and 2 of worldnav/README.md (81 GB download, ~35 GB cache)
+
+# 2. inference from the released weights, then the check against the submitted file (1.3 h on a free GPU, 29 GB GPU memory)
+bash worldnav/reproduce.sh
+# -> identical episodes 15303/15303; score of regenerated vs submitted 100.00
 ```
 
-After extraction, the expected directory structure is:
-
-```text
-data/
-└── lcvn/
-    ├── train/
-    │   ├── {trajectory_id}/
-    │   │   ├── 0.jpg
-    │   │   ├── 1.jpg
-    │   │   ├── ...
-    │   │   ├── n.jpg
-    │   │   └── traj_data.pkl
-    │   └── ...
-    ├── val_seen/
-    │   └── ...
-    └── val_unseen/
-        └── ...
-```
-
-Each `{trajectory_id}/` folder contains a sequence of egocentric RGB frames (`0.jpg`, `1.jpg`, ..., `n.jpg`) and a `traj_data.pkl` file storing trajectory metadata such as navigation actions, pose-related information, and language instructions.
-
----
-
-## 🧠 LCVN-WM
-
-LCVN-WM is a diffusion-based world model that imagines future visual states conditioned on actions and language instructions. It is built on the LDiT (Language-conditioned Diffusion Transformer) backbone.
-
-<p align="center">
-  <img src="assets/lcvn-wm-ac.jpg" alt="wm" width="800"/>
-</p>
-
-### Installation
-
-```bash
-conda env create -f environment.yml
-conda activate lcvn
-pip install -r requirements.txt
-pip install -e ./lcvn-ac --no-deps
-```
-
-Verify the installation:
-
-```bash
-python -c 'import lcvn_ac; import torch; print("Installation successful!")'
-```
-
-Create the outputs directory:
-
-```bash
-mkdir -p outputs
-```
-
-### Weights & Biases (wandb)
-
-Training uses [wandb](https://wandb.ai) for logging. Set up your account and log in before running any training, and set `wandb.entity=<YOUR_WANDB_ENTITY>` after logging in:
-
-```bash
-wandb login
-```
-
-If you do not have a wandb account or prefer to run without cloud logging, use offline mode by prepending `WANDB_MODE=offline` to any training command.
-
-### Data Processing
-
-Run the full pipeline script to preprocess each released split into training-ready format:
-
-```bash
-cd lcvn-wm
-bash build_lcvn_pipeline.sh
-```
-
-Or download the preprocessed files from Hugging Face to skip Steps 1–5: download [`vae.ckpt`](https://huggingface.co/fly1113/LCVN_Model/blob/main/vae.ckpt) and place it at `outputs/vae.ckpt`, and download [`metadata.tar`](https://huggingface.co/datasets/fly1113/LCVN/blob/main/metadata.tar) and [`vae_latents.tar`](https://huggingface.co/datasets/fly1113/LCVN/blob/main/vae_latents.tar) and extract them to `lcvn-wm/data/lcvn/metadata/` and `lcvn-wm/data/lcvn/latents/`, respectively. If you also plan to train **LCVN-AC**, run Step 6 once to build the AC feature cache (`RUN_STEP1=0 RUN_STEP2=0 RUN_STEP3=0 RUN_STEP4=0 RUN_STEP5=0 RUN_STEP6=1 bash build_lcvn_pipeline.sh`).
-
-Expected processed layout under `LCVN/`:
-
-```text
-outputs/vae.ckpt                                                      # trained custom ImageVAE
-lcvn-wm/data/lcvn/
-├── metadata/{training,validation_seen,validation_unseen}.pt          # trajectory metadata & conditions (LCVN-WM)
-├── latents/{training,validation_seen,validation_unseen}/*_latent.pt  # VAE-encoded bfloat16 latents (LCVN-WM)
-└── {training,validation_seen,validation_unseen}/                     # cached features (LCVN-AC, built in Step 6)
-```
-
-<details>
-<summary>Details: What <code>build_lcvn_pipeline.sh</code> does (Steps 1–6)</summary>
-<p>This script prepares the dataset end-to-end in the following order:</p>
-<ol>
-<li><strong>Build metadata</strong> separately for <code>train</code>, <code>val_seen</code>, and <code>val_unseen</code></li>
-<li><strong>Encode frames → latents</strong> using <code>stabilityai/sd-vae-ft-ema</code> (initial encoding)</li>
-<li><strong>Build initial cache</strong> from the SD-VAE latents</li>
-<li><strong>Train custom VAE</strong> on this dataset</li>
-<li><strong>Re-encode frames</strong> with the trained VAE</li>
-<li><strong>Rebuild final cache</strong> using the new latents</li>
-</ol>
-<p>Each step can be skipped individually by setting the corresponding <code>RUN_STEPx=0</code> environment variable.</p>
-</details>
-
-
-### Train
-
-```bash
-WANDB_MODE=online python -m main '+name=LcvnWM_Social_DiT_XL' dataset=lcvn algorithm=ldit_video_social experiment=video_generation dataset.split_name_map.validation=validation_seen +logger.wandb.log_model=False
-```
-
-**Optional: log to a specific wandb entity** — append this argument to the end of the command above (separated by a space):
-
-```bash
-wandb.entity=<YOUR_WANDB_ENTITY>
-```
-
-**Optional: resume from a checkpoint** — append this argument to the end of the command above (separated by a space):
-
-```
-load='"/path/to/checkpoint.ckpt"'
-```
-
-> **Note:** The nested quotes are required by Hydra to parse paths containing `=`.
-
-The latest checkpoint is automatically copied to `outputs/social_dit_xl.ckpt` at the end of training. During training, `training` is always read from `lcvn-wm/data/lcvn/training/`, while the validation loader can be switched between `validation_seen` and `validation_unseen` through `dataset.split_name_map.validation=...`.
-
-### Evaluation
-
-The current public LCVN release does not provide a separate `test` split. Use the validation task and explicitly choose which processed validation split to evaluate on.
-
-**Validation on seen environments**
-
-```bash
-WANDB_MODE=online python -m main '+name=LcvnWM_ValSeen' dataset=lcvn algorithm=ldit_video_social experiment=video_generation experiment.tasks=[validation] dataset.split_name_map.validation=validation_seen experiment.ema.enable=False load="../outputs/social_dit_xl.ckpt" +logger.wandb.log_model=False experiment.validation.limit_batch=4
-```
-
-**Validation on unseen environments**
-
-```bash
-WANDB_MODE=online python -m main '+name=LcvnWM_ValUnseen' dataset=lcvn algorithm=ldit_video_social experiment=video_generation experiment.tasks=[validation] dataset.split_name_map.validation=validation_unseen experiment.ema.enable=False load="../outputs/social_dit_xl.ckpt" +logger.wandb.log_model=False experiment.validation.limit_batch=4
-```
-
-**Optional: log to a specific wandb entity** — append this argument to the end of either command above (separated by a space):
-
-```bash
-wandb.entity=<YOUR_WANDB_ENTITY>
-```
-
----
-
-## 🤖 LCVN-AC
-
-LCVN-AC is a latent-space actor–critic agent that learns navigation policies from intrinsic rollout rewards generated by LCVN-WM.
-
-Navigate to the `lcvn-ac` directory:
-
-```bash
-cd ../lcvn-ac
-```
-
-Before training, verify `config/train_dfot.yaml` has the correct checkpoint paths:
-- `dfot_checkpoint_path: ../outputs/social_dit_xl.ckpt`
-- `dfot_vae_checkpoint_path: ../outputs/vae.ckpt`
-
-### Train
-
-**Default (4 GPUs):**
-
-```bash
-LCVN_VAL_SPLIT_NAME=validation_seen ./train_ac.sh datamodule.batch_size=64
-```
-
-**Single GPU:**
-
-```bash
-LCVN_VAL_SPLIT_NAME=validation_seen NPROC=1 ./train_ac.sh datamodule.batch_size=64
-```
-
-**Resume from checkpoint (4 GPUs):**
-
-```bash
-LCVN_VAL_SPLIT_NAME=validation_seen ./train_ac.sh datamodule.batch_size=64 ckpt_path=/path/to/model_weights/last.ckpt
-```
-
-**Resume from checkpoint (single GPU):**
-
-```bash
-LCVN_VAL_SPLIT_NAME=validation_seen NPROC=1 ./train_ac.sh datamodule.batch_size=64 ckpt_path=/path/to/model_weights/last.ckpt
-```
-
-AC training always reads training data from `lcvn-wm/data/lcvn/training/`. The validation side is switched by `LCVN_VAL_SPLIT_NAME`, so you can point it to either `validation_seen` or `validation_unseen` without touching the trainer logic. `ckpt_path=...` only controls which checkpoint to resume from; it is independent of the validation split choice.
-
-`train_ac.sh` defaults to 4 GPUs. Set `NPROC=1` to run the same entrypoint on a single GPU; the wrapper will also switch `trainer.devices` to `1` automatically unless you explicitly override it. Training checkpoints are written by Hydra under `lcvn-ac/logs/dfot_training/.../model_weights/`, and the latest checkpoint is typically `model_weights/last.ckpt`.
-
-### Evaluation
-
-The public release does not include a separate AC test split either, so evaluation should read from the processed validation split directly.
-
-**Validation on seen environments**
-
-```bash
-python -m lcvn_ac.scripts.test_single_trajectory_real_dfot ckpt_path=/path/to/model_weights/last.ckpt +eval_loader=validation datamodule.root_data_dir="${oc.env:PWD}/../lcvn-wm/data/lcvn" datamodule.val_split_name=validation_seen datamodule.batch_size=1 trainer.devices=1
-```
-
-**Validation on unseen environments**
-
-```bash
-python -m lcvn_ac.scripts.test_single_trajectory_real_dfot ckpt_path=/path/to/model_weights/last.ckpt +eval_loader=validation datamodule.root_data_dir="${oc.env:PWD}/../lcvn-wm/data/lcvn" datamodule.val_split_name=validation_unseen datamodule.batch_size=1 trainer.devices=1
-```
-
----
-
-## 🔄 LCVN-Uni
-
-**LCVN-Uni** is an alternative agent that adopts an autoregressive multimodal backbone to jointly predict both actions and future observations in a single forward pass. It uses a separate environment from LCVN-WM + LCVN-AC.
-
-### Environment Setup
-
-```bash
-cd lcvn-uni
-conda create -n lcvn-uni python=3.10
-conda activate lcvn-uni
-pip install torch==2.4.0
-pip install -r requirements.txt --user
-```
-
-### Training
-
-```bash
-bash train.sh
-```
-
-> Before running, make sure the dataset path, output path, and GPU settings in `train.sh` are correct.
-
-### Evaluation
-
-```bash
-bash eval.sh
-```
-
-> Before running, make sure the checkpoint path, dataset path, and GPU settings in `eval.sh` are correct.
-
----
-
-## 📄 Citation
-
-If you find this work useful, please consider citing UniWM and LCVN:
-
-```bibtex
-@inproceedings{dong2026uniwm,
-  title={Towards Unified World Models for Visual Navigation via Memory-Augmented Planning and Foresight},
-  author={Dong, Yifei and Wu, Fengyi and Chen, Guangyu and Kong, Lingdong and Hu, Qiyu and Zhou, Yuxuan and Zhu, Xu and Sun, Jingdong and He, Jun-Yan and Dai, Qi and Hauptmann, Alexander G. and Cheng, Zhi-Qi},
-  booktitle={European Conference on Computer Vision},
-  pages={276--295},
-  year={2026},
-  organization={Springer},
-  url={https://arxiv.org/abs/2510.08713}
-}
-
-@inproceedings{dong2026lcvn,
-  title={{Language-Conditioned World Modeling for Visual Navigation}},
-  author={Dong, Yifei and Wu, Fengyi and Dai, Yilong and Kong, Lingdong and Chen, Guangyu and Sha, Yetong and Hu, Qiyu and Liu, Feng and Huang, Siyu and Dai, Qi and Cheng, Zhi-Qi},
-  booktitle={Advances in Neural Information Processing Systems},
-  year={2026},
-  url={https://arxiv.org/abs/2603.26741}
-}
-```
-
-## 🤝 Acknowledgments
-
-This work is built based on [UniWM](https://github.com/F1y1113/UniWM), [DFoT](https://github.com/kwsong0113/diffusion-forcing-transformer) and [LUMOS](https://github.com/nematoli/lumos). Thanks to all the authors for their great work.
+`reproduce.sh` exits non-zero if the regenerated trajectories agree with the submitted ones below
+99.00 on the official metric. Retraining from scratch is step 3 of the
+[technical reference](worldnav/README.md#reproduce) (four models, 11–22 minutes each); sampling and
+training are seeded.
+
+| Step | Runtime | Peak GPU memory |
+|---|---|---|
+| Training, per model | 11–22 min | 72.9 GB |
+| Inference, 15,303 episodes | 1.3 h on a free GPU (3 h when shared) | 29.3 GB |
+
+Hardware: one NVIDIA RTX PRO 6000 Blackwell (96 GB). No external or commercial API is used.
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `worldnav/` | Everything of ours: features, retrieval, head, decision, metric port, training and inference entry points |
+| `worldnav/README.md` | Technical reference required for the reproducibility check |
+| `worldnav/docs/` | The figures and GIFs on this page, and `scenarios.json` with their numbers |
+| `submission/test.zip` | The submitted file (sha256 `edc714e84867b5097ee7d1b6b65f80f028f176a1f4eabf603c2ae913b7455f90`) |
+| `external/cmm` | Pinned checkout of the CMM cell (not vendored; see step 0) |
+| `lcvn-wm/`, `lcvn-ac/`, `lcvn-uni/` | The untouched LCVN baseline code |
+
+## Credits
+
+- LCVN baseline, dataset and the WorldNav track: Dong, Wu et al., *Language-Conditioned World Modeling for Visual Navigation* ([arXiv:2603.26741](https://arxiv.org/abs/2603.26741)).
+- Continuous Memory Machine cell: [SakanaAI/continuous-memory-machines](https://github.com/SakanaAI/continuous-memory-machines), commit `2bdb6a4`.
+- Frozen encoders: DINOv2, SigLIP2, Qwen3-Embedding, BGE, GTE-ModernBERT, Qwen3-VL (revisions pinned in the technical reference).
