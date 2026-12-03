@@ -1,0 +1,79 @@
+[
+ {
+  "novelty": "TartanDrive, unseen drives",
+  "cmm": {
+   "familiar": 65.35,
+   "novel": 63.59
+  },
+  "gru": {
+   "familiar": 62.87,
+   "novel": 62.37
+  }
+ },
+ {
+  "novelty": "TartanDrive, unseen days",
+  "cmm": {
+   "familiar": 65.35,
+   "novel": 61.44
+  },
+  "gru": {
+   "familiar": 62.87,
+   "novel": 59.07
+  }
+ },
+ {
+  "novelty": "TartanDrive, never trained on",
+  "cmm": {
+   "familiar": 65.35,
+   "novel": 24.49
+  },
+  "gru": {
+   "familiar": 62.87,
+   "novel": 19.87
+  }
+ },
+ {
+  "novelty": "HuRoN, never trained on",
+  "cmm": {
+   "familiar": 39.8,
+   "novel": 30.7
+  },
+  "gru": {
+   "familiar": 36.8,
+   "novel": 30.8
+  }
+ },
+ {
+  "novelty": "RECON, never trained on",
+  "cmm": {
+   "familiar": 40.7,
+   "novel": 27.1
+  },
+  "gru": {
+   "familiar": 38.5,
+   "novel": 15.9
+  }
+ },
+ {
+  "novelty": "GoStanford, never trained on",
+  "cmm": {
+   "familiar": 35.2,
+   "novel": 21.1
+  },
+  "gru": {
+   "familiar": 35.3,
+   "novel": 20.3
+  }
+ },
+ {
+  "novelty": "SCAND, never trained on",
+  "cmm": {
+   "familiar": 48.8,
+   "novel": 25.3
+  },
+  "gru": {
+   "familiar": 49.2,
+   "novel": 34.1
+  }
+ }
+]

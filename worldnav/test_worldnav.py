@@ -65,6 +65,18 @@ def test_harder_fold_protocols_keep_drives_and_days_apart():
     assert np.isin(recording[data.folds(split, 5) == 0], recording[data.folds(split, 5) != 0]).mean() > 0.5       # the dev protocol shares drives
 
 
+def test_world_model_action_units_and_stopping():
+    from PIL import Image
+
+    from worldnav import imagine
+    path = np.array([[0.0, 0.0, 0.0], [0.25, 0.0, 0.0], [0.5, 0.1, 3 * np.pi]])
+    assert imagine.action_of(path, 1, 'recon') == [1.0, 0.0, 0.0]                  # one waypoint spacing forward
+    x, y, yaw = imagine.action_of(path, 9, 'recon')                                # a stopped path stays at its end
+    assert (x, round(y, 6)) == (2.0, 0.4) and abs(abs(yaw) - np.pi) < 1e-9         # yaw wrapped into [-pi, pi]
+    assert imagine.action_of(None, 5, 'tartan') == [0.0, 0.0, 0.0]                 # no motion
+    assert imagine.prepare(Image.new('RGB', (640, 360), (255, 0, 0))).shape == (3, 224, 224)
+
+
 if __name__ == '__main__':
     for name, check in list(globals().items()):
         if name.startswith('test_'):

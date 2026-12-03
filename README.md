@@ -320,7 +320,37 @@ Every held-out picture, or every instruction, is corrupted, re-encoded and score
   behind under these two: it leans harder on the picture, which is what makes it better clean and
   more fragile when the picture is destroyed.
 
+### 7.3 Unseen drives, unseen days, unseen robots
+
+The dev protocol holds out clips, not drives: 88% of the held-out TartanDrive clips have a neighbour
+from the same drive in training. So we retrained both cores under harder protocols and scored the
+held-out clips of the source that became new.
+
+![Score on a source when it is new to the model](worldnav/docs/ood.png)
+
+| What is new | CMM familiar | CMM new | GRU familiar | GRU new |
+|---|---|---|---|---|
+| TartanDrive, unseen drives | 65.3 | **63.6** | 62.9 | 62.4 |
+| TartanDrive, unseen days | 65.3 | **61.4** | 62.9 | 59.1 |
+| TartanDrive, never trained on | 65.3 | **24.5** | 62.9 | 19.9 |
+| RECON, never trained on | 40.7 | **27.1** | 38.5 | 15.9 |
+| GoStanford, never trained on | 35.2 | **21.1** | 35.3 | 20.3 |
+| HuRoN, never trained on | 39.8 | 30.7 | 36.8 | 30.8 |
+| SCAND, never trained on | 48.8 | 25.3 | 49.2 | **34.1** |
+
+"Familiar" is the same source under the dev protocol. One seed per run; the unseen-drive and
+unseen-day rows hold out different clips than the dev protocol, so read those two as approximate.
+
+- **A new drive costs little, a new day more.** The CMM model loses 1.7 points on drives it never
+  saw and 3.9 on days it never saw, and stays ahead of the GRU in both.
+- **A new robot is not zero-shot for either core.** With a whole source removed the score falls to
+  21–31. One frame does not tell a model how far this robot travels per step; that scale is learned
+  per platform.
+- **Between the cores the zero-shot picture is mixed**: the CMM is clearly better on TartanDrive and
+  RECON, level on GoStanford and HuRoN, and clearly worse on SCAND.
+
 ```bash
+bash worldnav/ood.sh cmm && bash worldnav/ood.sh gru && python -m worldnav.ood   # 16 trainings -> worldnav/docs/ood.json, ood.png
 python -m worldnav.robust --runs c_mir c_gru                     # -> worldnav/docs/robustness.json, robustness.png
 python -m worldnav.imagine --cmm c_mir --gru c_gru               # -> worldnav/docs/imagine.json, imagine.png, imagine_*.gif (setup in the file's header)
 python -m worldnav.test_worldnav                                 # CPU checks: clip rule, left/right swap, metric, fold protocols
