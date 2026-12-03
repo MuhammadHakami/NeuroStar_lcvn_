@@ -191,7 +191,8 @@ def figure(table, name='robustness'):
     legend = {'c_mir': 'CMM core', 'c_gru': 'GRU control', 'c_aug': 'CMM core trained with corrupted pictures'}
     scenarios.bars(name, 'Held-out estimate when the picture or the instruction is corrupted (nothing retrained)', names,
                    {legend.get(a, a): [table[a][n]['estimate'] for n in names], legend.get(b, b): [table[b][n]['estimate'] for n in names]},
-                   'Every third val_seen trajectory + TartanDrive fold 0, 32 samples per episode, one seed.', top=70)
+                   'Every third val_seen trajectory + TartanDrive fold 0, 32 samples per episode, one seed.', top=70,
+                   hues=None if b == 'c_gru' else [scenarios.COLOR['CMM'], '#1a9f77'])       # orange stays the GRU's colour
 
 
 def main():

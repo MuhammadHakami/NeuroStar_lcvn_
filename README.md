@@ -318,7 +318,7 @@ Every held-out picture, or every instruction, is corrupted, re-encoded and score
   quality 10 the CMM model loses 14.7 and 18.6 points on TartanDrive (the GRU 6.2 and 10.4) and only
   1.4 and 2.5 in-domain. The CMM is ahead of the GRU clean and under 11 of the 13 corruptions, and
   behind under these two: it leans harder on the picture, which is what makes it better clean and
-  more fragile when the picture is destroyed.
+  more fragile when the picture is destroyed. Section 7.4 fixes this.
 
 ### 7.3 Unseen drives, unseen days, unseen robots
 
@@ -349,7 +349,36 @@ unseen-day rows hold out different clips than the dev protocol, so read those tw
 - **Between the cores the zero-shot picture is mixed**: the CMM is clearly better on TartanDrive and
   RECON, level on GoStanford and HuRoN, and clearly worse on SCAND.
 
+### 7.4 Fixing the weak point: training with corrupted pictures
+
+Section 7.2 localised the fragility: destroyed pixels on TartanDrive. The fix is a training-time
+one. In half of the batches every picture is replaced by a corrupted copy (Gaussian noise σ 5–40,
+JPEG quality 5–40 or blur σ 1–3, encoded once and cached); the instruction, the head and the recipe
+are unchanged (`--augment 0.5`, model `c_aug`).
+
+![The same test for the model trained with corrupted pictures](worldnav/docs/robustness_aug.png)
+
+| Held-out estimate | CMM (`c_mir`) | CMM trained with corrupted pictures (`c_aug`) |
+|---|---|---|
+| Clean | 50.29 | 50.20 |
+| Gaussian noise σ 25 | 42.98 (−7.31) | **49.16** (−1.05) |
+| JPEG quality 10 | 40.63 (−9.66) | **49.14** (−1.06) |
+| Gaussian blur σ 2 px | 47.30 (−2.99) | **49.82** (−0.39) |
+| Grayscale (never trained on) | 48.29 (−2.00) | **49.45** (−0.75) |
+| Camera shifted 10% (never trained on) | 48.65 (−1.64) | 48.60 (−1.60) |
+| Quarter blacked out (never trained on) | **46.28** (−4.01) | 45.08 (−5.12) |
+
+- **The weak point closes at no clean cost.** The loss under heavy noise and JPEG shrinks from 7–10
+  points to about 1, and on TartanDrive from 14.7 and 18.6 points to 1.9; the clean score moves by 0.09.
+- **It transfers to one corruption it never saw and not to another.** Grayscale improves; a blacked
+  out quarter gets slightly worse. Occlusion is a different failure and would need its own augmentation.
+- The instruction tests are unchanged within about a point (left/right swap: −7.57 against −7.17).
+
+`c_aug` is a post-deadline analysis model under the dev protocol. It is not part of the submission.
+
 ```bash
+python -m worldnav.train --name c_aug --mirror --memory 0 --handover 0 --epochs 10 --augment 0.5
+python -m worldnav.robust --runs c_mir c_aug --out robustness_aug
 bash worldnav/ood.sh cmm && bash worldnav/ood.sh gru && python -m worldnav.ood   # 16 trainings -> worldnav/docs/ood.json, ood.png
 python -m worldnav.robust --runs c_mir c_gru                     # -> worldnav/docs/robustness.json, robustness.png
 python -m worldnav.imagine --cmm c_mir --gru c_gru               # -> worldnav/docs/imagine.json, imagine.png, imagine_*.gif (setup in the file's header)

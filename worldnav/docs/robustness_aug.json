@@ -1,0 +1,148 @@
+{
+ "c_mir": {
+  "clean": {
+   "estimate": 50.28921574787238,
+   "in_domain": 39.03143865430442,
+   "tartan": 64.32981414546839
+  },
+  "darker (x0.5)": {
+   "estimate": 50.44197686974573,
+   "in_domain": 39.22410874669692,
+   "tartan": 64.43280115804257
+  },
+  "brighter (x1.5)": {
+   "estimate": 49.68080949293427,
+   "in_domain": 38.96427330471687,
+   "tartan": 63.04637709846384
+  },
+  "grayscale": {
+   "estimate": 48.28915370597674,
+   "in_domain": 38.96845441042595,
+   "tartan": 59.913846085820985
+  },
+  "Gaussian blur (sigma 2 px)": {
+   "estimate": 47.29904173667354,
+   "in_domain": 36.981299630518954,
+   "tartan": 60.16723694772027
+  },
+  "Gaussian noise (sigma 25)": {
+   "estimate": 42.98253529529629,
+   "in_domain": 37.62789564489703,
+   "tartan": 49.66079373568187
+  },
+  "JPEG quality 10": {
+   "estimate": 40.63036126456897,
+   "in_domain": 36.56381883400843,
+   "tartan": 45.702116430773685
+  },
+  "camera shifted 10% sideways": {
+   "estimate": 48.64702699665053,
+   "in_domain": 38.739584473129995,
+   "tartan": 61.00350025632222
+  },
+  "quarter of the picture blacked out": {
+   "estimate": 46.28188729443107,
+   "in_domain": 37.5971849628106,
+   "tartan": 57.11336997768808
+  },
+  "typos in 20% of the words": {
+   "estimate": 49.262353296990185,
+   "in_domain": 37.67310620695938,
+   "tartan": 63.71635809466907
+  },
+  "30% of the words dropped": {
+   "estimate": 48.697434119739555,
+   "in_domain": 36.99300861606136,
+   "tartan": 63.295088399607856
+  },
+  "no instruction": {
+   "estimate": 45.48540791321658,
+   "in_domain": 33.275699546161306,
+   "tartan": 60.713246438420335
+  },
+  "another episode's instruction": {
+   "estimate": 43.11135029209932,
+   "in_domain": 29.736271453186564,
+   "tartan": 59.79262839456354
+  },
+  "left and right swapped": {
+   "estimate": 43.11593549333625,
+   "in_domain": 30.186126696318038,
+   "tartan": 59.241876801976936,
+   "turns_that_changed_side": 0.7089084065244667
+  }
+ },
+ "c_aug": {
+  "clean": {
+   "estimate": 50.20092698944903,
+   "in_domain": 39.276326915136536,
+   "tartan": 63.82599000347922
+  },
+  "darker (x0.5)": {
+   "estimate": 49.94076786604102,
+   "in_domain": 39.05228697116937,
+   "tartan": 63.52078336413937
+  },
+  "brighter (x1.5)": {
+   "estimate": 49.784975206992755,
+   "in_domain": 39.205484977811764,
+   "tartan": 62.979620324285904
+  },
+  "grayscale": {
+   "estimate": 49.453656278770566,
+   "in_domain": 39.0807710951025,
+   "tartan": 62.39062544042402
+  },
+  "Gaussian blur (sigma 2 px)": {
+   "estimate": 49.815660398430126,
+   "in_domain": 39.439795666591024,
+   "tartan": 62.75634562578003
+  },
+  "Gaussian noise (sigma 25)": {
+   "estimate": 49.15539070858528,
+   "in_domain": 38.91603566339551,
+   "tartan": 61.92582228179949
+  },
+  "JPEG quality 10": {
+   "estimate": 49.140573900356024,
+   "in_domain": 38.91719152581897,
+   "tartan": 61.89108450230674
+  },
+  "camera shifted 10% sideways": {
+   "estimate": 48.60151799432876,
+   "in_domain": 38.488796323998834,
+   "tartan": 61.21401356069529
+  },
+  "quarter of the picture blacked out": {
+   "estimate": 45.077544328165665,
+   "in_domain": 37.23398759631992,
+   "tartan": 54.859957780242944
+  },
+  "typos in 20% of the words": {
+   "estimate": 49.31370050169949,
+   "in_domain": 37.87613331575314,
+   "tartan": 63.57853148641911
+  },
+  "30% of the words dropped": {
+   "estimate": 47.99168950492469,
+   "in_domain": 36.45732093245785,
+   "tartan": 62.37725030878784
+  },
+  "no instruction": {
+   "estimate": 44.97258959659011,
+   "in_domain": 32.75164218773147,
+   "tartan": 60.21444535370595
+  },
+  "another episode's instruction": {
+   "estimate": 42.18763864009182,
+   "in_domain": 29.183217022128403,
+   "tartan": 58.40663638833833
+  },
+  "left and right swapped": {
+   "estimate": 42.62808375531971,
+   "in_domain": 29.67492842782862,
+   "tartan": 58.78314264690972,
+   "turns_that_changed_side": 0.744140625
+  }
+ }
+}
