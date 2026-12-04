@@ -139,8 +139,9 @@ def birdseye(d, box, paths, hues, t, faint=(), extent=None, small=False):
     if not small:
         d.text((box[0] * S, (box[1] - 20) * S), "bird's-eye view, forward is up", font=font(11), fill=MUTED)
     bar = (box[0] + 12, box[3] - 14)
-    line([bar, (bar[0] + metre * scale, bar[1])], fill=MUTED, width=2)
-    d.text((bar[0] * S, (bar[1] - 16) * S), f'{metre:g} m', font=font(10), fill=MUTED)
+    if box[2] - box[0] >= 100:                 # a thumbnail has no room for the scale bar
+        line([bar, (bar[0] + metre * scale, bar[1])], fill=MUTED, width=2)
+        d.text((bar[0] * S, (bar[1] - 16) * S), f'{metre:g} m', font=font(10), fill=MUTED)
     for p in faint:
         line([to_px(q) for q in p[:, :2]], fill='#c4c4c4', width=1, joint='curve')
     labels = list(paths)

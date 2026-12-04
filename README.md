@@ -20,7 +20,7 @@ model with a plain GRU core. The model saw only the first frame and the sentence
 | Full technical reference (every hyperparameter, data split, retrieval details, compute) | [`worldnav/README.md`](worldnav/README.md) |
 | Regenerate the submitted file from the released weights | [Reproduce](#reproduce-in-a-few-lines) |
 | Robustness: a world model as witness, corrupted inputs, unseen drives and robots | [Section 7](#7-robustness-where-it-holds-and-where-it-breaks) |
-| Biologically plausible parts: Rosetta geometry, a mushroom-body code, plastic recurrent cores, every variant side by side in GIFs | [Section 8](#8-biologically-plausible-parts-adapted-from-our-wacv-2027-paper) |
+| Biologically plausible parts: Rosetta geometry, a mushroom-body code, plastic recurrent cores, every variant side by side in GIFs, every model's state read in one shared text space (Platonic Reasoning), research directions | [Section 8](#8-biologically-plausible-parts-adapted-from-our-wacv-2027-paper) |
 | The LCVN baseline this repository started from | [`README_LCVN.md`](README_LCVN.md) |
 
 ## 1. The problem is a timing problem
@@ -671,6 +671,107 @@ score as easily as lower it. The ranking is the table above, which is measured o
 | Three-factor learning rule with awake replay | not applicable as is: it needs a reward during the episode, and a test episode here is one picture and one sentence |
 | Hippocampal goal map on the agent's place belief, inhibition of return | not applicable: they need repeated visits to the same place inside an episode |
 
+### 8.6 Every model's state in one shared text space (Platonic Reasoning)
+
+Sections 8.1 to 8.4 compare what the models **do**. This one shows what their states **say**, tick by
+tick, in one space that is the same for all of them. It follows
+[Platonic Reasoning](https://github.com/galilai-group/platonic-reasoning): a frozen encoder, a text
+encoder trained on text alone (their Platonic JEPA,
+[`platonic-jepa-wiki-bert-l`](https://huggingface.co/galilai-group/platonic-jepa-wiki-bert-l)) and
+**one linear map** between the two, fitted on a few pairs; what the map gives is read as its nearest
+sentence.
+
+- **Frozen encoder:** each head's core. Its state at tick t is the input. No model is retrained.
+- **Sentences:** seven descriptions of the next second, such as *"The robot keeps moving and turns to
+  the right."*, *"The robot goes straight ahead and comes to a stop within a second."* and
+  *"The robot has stopped and stays where it is."*
+- **Pairs:** 400 per sentence (2,800), each a state along a recorded held-out path and the sentence
+  that describes the next second of that path. Every model gets the same pairs and its own map.
+- **Reading:** on 240 other held-out clips, along the recorded path (the table's first two columns)
+  and along each model's own decision (the films and the other columns).
+
+The models are grouped as **baseline** (the GRU control) and **biologically plausible** (the CMM core
+with its learned clock, the two Kenyon-code necks, and the three plastic-rnns cores).
+
+#### A hard decision: four instructions in one sentence
+
+![Every model's state in words on a multi-turn indoor clip](worldnav/docs/platonic_indomain.gif)
+
+*GoStanford, the in-domain clip of 8.4. Top tape: the recorded path in words (right, right again,
+then left, then stop). Each row: one model's path from above and the tape of what its state says
+about the next second, at the tick it says it. Left: all seven states at this tick in the text
+plane; the ring is the recorded path.*
+
+- **The wrong decision is readable at tick 1.** The CTM and the Plastic CTM say "turns to the left"
+  from the second tick while the recorded path says right; they turn left and score 0.
+- **The Plastic RNN says "right" for 13 ticks and is right** (score 71), then stops 1.75 s early
+  without its state ever saying that a stop is coming.
+- **The Kenyon head says "stop within a second" for ten ticks before it stops**, and the head with
+  dendrites says "stopped" from tick 9 while it keeps moving: on this clip their states are ahead of
+  their actions.
+- **The GRU control stops on time, but its state says "keeps moving and turns to the left"** at the
+  tick it stops. The CMM core's last state says "stopped".
+
+#### A hard timing: drive straight, stop after the water
+
+![Every model's state in words on a TartanDrive clip](worldnav/docs/platonic_tartan.gif)
+
+*TartanDrive, the clip of 8.4. Almost every state says "straight"; the rows differ in when the shading
+(the stop is within a second) starts and where the bar (the model stops) falls against the grey line
+(the recorded stop).*
+
+- **The head with Kenyon code and dendrites reads almost like the recording**: straight for 14 ticks,
+  "stop within a second" for 4, stopped on time (score 70).
+- **The CTM and the Plastic RNN stop on time without warning**: their states say "keeps moving" until
+  the very tick they stop.
+- **The Kenyon head says the stop is near 8 ticks before it stops**, and stops 0.5 s early.
+
+#### Over 240 clips
+
+![What one linear map reads from each model's state](worldnav/docs/platonic.png)
+
+| Model | Group | Which way, read correctly | When it stops, read correctly | Own stop said 0.5 s ahead | Stop said more than 1 s too soon | Stop error, mean (s) | Stop error, mean absolute (s) |
+|---|---|---|---|---|---|---|---|
+| GRU control | baseline | 61.5 | 56.1 | 62.1 | 16.4 | −2.00 | 2.08 |
+| CMM core | biologically plausible | 62.8 | 56.8 | 70.8 | 13.5 | −1.85 | 1.96 |
+| CMM + Kenyon code | biologically plausible | 60.6 | **58.4** | **79.6** | 19.7 | **−1.64** | **1.80** |
+| CMM + Kenyon code + dendrites | biologically plausible | 62.6 | 57.7 | 74.2 | 19.1 | −1.69 | 1.81 |
+| CTM | biologically plausible | **64.3** | 56.4 | 63.3 | 14.6 | −1.81 | 1.93 |
+| Plastic CTM | biologically plausible | 63.8 | 57.3 | 63.3 | **11.2** | −1.93 | 2.01 |
+| Plastic RNN | biologically plausible | 62.0 | 55.2 | 57.1 | 11.7 | −2.08 | 2.12 |
+
+The first two columns are balanced accuracy in % over 5,504 ticks of recorded paths (three choices
+each, chance 33). The next two are shares in % of each model's own decisions. The stop error is the
+model's stop minus the recorded stop; these 240 clips are long ones (at least 17 poses).
+
+- **What a state knows is nearly the same for every model.** One linear map reads which way the next
+  second goes (61 to 64%) and whether the stop is near (55 to 58%) from the baseline as well as from
+  the biologically plausible models. The models differ in what they do with it.
+- **The models with the CMM clock announce their own stop.** Half a second before it stops, the CMM
+  core's state already says so in 71% of its decisions, against 62% for the GRU, and it says "stop"
+  too soon less often (13.5% against 16.4%). The plastic-rnns cores are at 57 to 63%.
+- **The Kenyon necks announce most (74 to 80%) and stop the least early**, but they also say "stop"
+  too soon most often (19 to 20%), so part of their lead is a lean towards "stop".
+- **Every model stops too early on long clips**, by 1.6 to 2.1 s on average. This is the timing
+  problem of section 1, now measured per model.
+- **The text space hardly tells left from right.** In the Platonic JEPA the "turns to the left" and
+  "turns to the right" sentences have cosine 0.95 to 0.97 after centring; the maps still separate
+  them, but this is why the text plane of the films is narrow from left to right.
+- These are one seed per model and 240 clips: a share of 60 to 80% carries about ±3 points, so the
+  GRU-to-CMM gap is indicative and the gap to the Kenyon heads is clearer.
+
+#### Where this points: research directions
+
+None of these was run. Each follows from a number above.
+
+| Direction | What it rests on |
+|---|---|
+| **Teach the clock in words.** Add "the stop comes within a second" as a training target for the state, or use the map's reading as a prior for the stop head | the stop is linearly readable (55 to 58%) and yet every model stops 1.6 to 2.1 s early on long clips |
+| **Use the tape as a monitor of the decision.** Prefer, among the 64 sampled paths, those whose tape agrees with the path and with the instruction; flag a decision whose state says "keeps moving" at its stop | a wrong decision was readable at tick 1 (the CTM cores on the clip above), and unannounced stops are frequent (38% of the GRU's) |
+| **A text space that knows left from right.** Search the rewrites the text encoder is trained with (the paper's view search) for ones that separate directions, then put the instruction itself in the same space as the tape | left and right sentences have cosine 0.95 to 0.97 |
+| **Combine the parts that each helped.** A CTM core (most robust core, 8.4) with a Kenyon neck (most announced stops) and corrupted-picture training (7.4) | each was tested alone |
+| **Give plasticity something to adapt to.** Fast weights were of no use with one picture and one sentence per episode (8.4); test them where new frames arrive during the episode | Plastic CTM against CTM: +0.2 clean, −1.7 under noise |
+
 Regenerate everything in this section:
 
 ```bash
@@ -682,6 +783,7 @@ python -m worldnav.robust --runs c_prnn c_pctm c_ctm --out robustness_plastic --
 python -m worldnav.rosetta --extra c_kc c_kcd c_prnn c_pctm c_ctm       # -> docs/rosetta.json, rosetta*.png
 python -m worldnav.robust --compare                                    # -> docs/cores.json, cores.png
 python -m worldnav.cores                                               # -> docs/cores_*.gif
+python -m worldnav.platonic                                            # -> docs/platonic.json, platonic.png, platonic_*.gif
 ```
 
 ## Reproduce in a few lines

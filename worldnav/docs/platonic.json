@@ -1,0 +1,201 @@
+{
+ "text encoder": "galilai-group/platonic-jepa-wiki-bert-l",
+ "sentences": [
+  "The robot keeps moving and goes straight ahead.",
+  "The robot keeps moving and turns to the left.",
+  "The robot keeps moving and turns to the right.",
+  "The robot goes straight ahead and comes to a stop within a second.",
+  "The robot turns to the left and comes to a stop within a second.",
+  "The robot turns to the right and comes to a stop within a second.",
+  "The robot has stopped and stays where it is."
+ ],
+ "cosine of the left and right sentences in the text space": [
+  0.9485252715222154,
+  0.9662196660424487
+ ],
+ "pairs per sentence": 400,
+ "episodes the pairs come from": 1600,
+ "clips": 240,
+ "ticks read": 5504,
+ "groups": {
+  "baseline": [
+   "c_gru"
+  ],
+  "biologically plausible": [
+   "c_mir",
+   "c_kc",
+   "c_kcd",
+   "c_ctm",
+   "c_pctm",
+   "c_prnn"
+  ]
+ },
+ "models": {
+  "c_gru": {
+   "label": "GRU control",
+   "group": "baseline",
+   "sentence read correctly": 42.40264632158951,
+   "which way read correctly": 61.51011582491358,
+   "when it stops read correctly": 56.083746385791,
+   "own stop said 0.5 s ahead": 62.083333333333336,
+   "stop said more than 1 s too soon": 16.428571428571427,
+   "stop error (s), mean": -2.004166666666667,
+   "stop error (s), mean absolute": 2.0833333333333335,
+   "score over the clips": 41.33757341874247
+  },
+  "c_mir": {
+   "label": "CMM core",
+   "group": "biologically plausible",
+   "sentence read correctly": 42.68906372899092,
+   "which way read correctly": 62.75755803713664,
+   "when it stops read correctly": 56.82775712515489,
+   "own stop said 0.5 s ahead": 70.83333333333334,
+   "stop said more than 1 s too soon": 13.478260869565217,
+   "stop error (s), mean": -1.8479166666666667,
+   "stop error (s), mean absolute": 1.9604166666666667,
+   "score over the clips": 42.24530226847842
+  },
+  "c_kc": {
+   "label": "CMM + Kenyon code",
+   "group": "biologically plausible",
+   "sentence read correctly": 41.70166877015862,
+   "which way read correctly": 60.64989709480923,
+   "when it stops read correctly": 58.3524370095002,
+   "own stop said 0.5 s ahead": 79.58333333333333,
+   "stop said more than 1 s too soon": 19.6631270596851,
+   "stop error (s), mean": -1.6385416666666666,
+   "stop error (s), mean absolute": 1.8010416666666667,
+   "score over the clips": 41.72017561781521
+  },
+  "c_kcd": {
+   "label": "Kenyon + dendrites",
+   "group": "biologically plausible",
+   "sentence read correctly": 42.666653762785366,
+   "which way read correctly": 62.564069712402905,
+   "when it stops read correctly": 57.746153448988025,
+   "own stop said 0.5 s ahead": 74.16666666666667,
+   "stop said more than 1 s too soon": 19.081404032860345,
+   "stop error (s), mean": -1.69375,
+   "stop error (s), mean absolute": 1.8083333333333333,
+   "score over the clips": 42.46656127183046
+  },
+  "c_ctm": {
+   "label": "CTM",
+   "group": "biologically plausible",
+   "sentence read correctly": 44.3668777503902,
+   "which way read correctly": 64.32212023317744,
+   "when it stops read correctly": 56.35519929781082,
+   "own stop said 0.5 s ahead": 63.33333333333333,
+   "stop said more than 1 s too soon": 14.60849240358395,
+   "stop error (s), mean": -1.809375,
+   "stop error (s), mean absolute": 1.934375,
+   "score over the clips": 41.24444681521779
+  },
+  "c_pctm": {
+   "label": "Plastic CTM",
+   "group": "biologically plausible",
+   "sentence read correctly": 44.65376371848287,
+   "which way read correctly": 63.76991928817891,
+   "when it stops read correctly": 57.2879233787691,
+   "own stop said 0.5 s ahead": 63.33333333333333,
+   "stop said more than 1 s too soon": 11.229073091057575,
+   "stop error (s), mean": -1.9322916666666667,
+   "stop error (s), mean absolute": 2.011458333333333,
+   "score over the clips": 41.10012455614909
+  },
+  "c_prnn": {
+   "label": "Plastic RNN",
+   "group": "biologically plausible",
+   "sentence read correctly": 42.03259386789438,
+   "which way read correctly": 62.043841159106485,
+   "when it stops read correctly": 55.15424927715819,
+   "own stop said 0.5 s ahead": 57.08333333333333,
+   "stop said more than 1 s too soon": 11.665221162185603,
+   "stop error (s), mean": -2.08125,
+   "stop error (s), mean absolute": 2.11875,
+   "score over the clips": 40.8975438125121
+  }
+ },
+ "films": {
+  "indomain": {
+   "id": "no2vcF_104_0_1_0_0",
+   "source": "gostanford",
+   "recorded": "RRRRRRRSRRRRRRRLllll#",
+   "c_gru": {
+    "score": 24.046775040587036,
+    "poses": 21,
+    "read": "RRrRLLLLLLRRR#SLLLLLL"
+   },
+   "c_mir": {
+    "score": 27.391570051038723,
+    "poses": 19,
+    "read": "LRRLRRRRLLLlLLRrSS#"
+   },
+   "c_kc": {
+    "score": 0.0,
+    "poses": 17,
+    "read": "RRRRRLLlllllllrlr"
+   },
+   "c_kcd": {
+    "score": 49.660823298199716,
+    "poses": 18,
+    "read": "RRRrRRRLL##L#LL##S"
+   },
+   "c_ctm": {
+    "score": 0.0,
+    "poses": 22,
+    "read": "RLLLLRRrlRRRRRRRLLLllr"
+   },
+   "c_pctm": {
+    "score": 0.0,
+    "poses": 20,
+    "read": "RLLLLLlRRRRrrss#SRsr"
+   },
+   "c_prnn": {
+    "score": 70.52492334347619,
+    "poses": 14,
+    "read": "RRRRRRRRRRRRRL"
+   }
+  },
+  "tartan": {
+   "id": "20210902_111_0001_07_0",
+   "source": "tartan",
+   "recorded": "SSSSSSSSSSSSSSSssss#",
+   "c_gru": {
+    "score": 82.80776181950833,
+    "poses": 20,
+    "read": "SSSSSSSSSssSsSSssss#"
+   },
+   "c_mir": {
+    "score": 63.96552010036577,
+    "poses": 18,
+    "read": "SSSSSSSSSSSSSSSSss"
+   },
+   "c_kc": {
+    "score": 30.11540075793997,
+    "poses": 18,
+    "read": "LSSSSSSSSSssssssss"
+   },
+   "c_kcd": {
+    "score": 69.66185174918166,
+    "poses": 20,
+    "read": "SSSSSSSSSSSSSSssss##"
+   },
+   "c_ctm": {
+    "score": 66.86961173630688,
+    "poses": 20,
+    "read": "SSSSSSSSSSSSSSSSSSS#"
+   },
+   "c_pctm": {
+    "score": 31.525403582729638,
+    "poses": 19,
+    "read": "SSSSSSSSSSSSSSSssss"
+   },
+   "c_prnn": {
+    "score": 77.99927634536324,
+    "poses": 20,
+    "read": "SSSSSSSSSSSSSSSSSSS#"
+   }
+  }
+ }
+}

@@ -27,13 +27,17 @@ HUE = {'c_mir': scenarios.COLOR['CMM'], 'c_gru': scenarios.COLOR['GRU'], 'c_aug'
 PLASTIC = '#8a57d6'                      # the four plastic-rnns cores share one colour; the panel title names the model
 
 
-def held_out_clips(per_source=48):
+def held_out_records():
     records = []
     for split, rows in scenarios.held_out():
         ti = split.traj_index[rows]
         records += [{'split': split.name, 'episode': int(e), 'id': split.episode_id[e], 'source': data.SOURCES[split.source[t]],
                      'true_count': int(split.length[t]), 'truth': split.poses[t, :split.length[t]]} for e, t in zip(rows, ti)]
-    return imagine.draw(records, per_source)
+    return records
+
+
+def held_out_clips(per_source=48):
+    return imagine.draw(held_out_records(), per_source)
 
 
 def film(name, r, paths, scores, picture, note):

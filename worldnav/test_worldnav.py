@@ -104,6 +104,17 @@ def test_cka_is_one_for_the_same_geometry_and_zero_for_unrelated_ones():
     assert abs(rosetta.cka(x, 3 * x @ turn) - 1) < 1e-9 and abs(rosetta.cka(x, y)) < 0.05      # rotation and scale do not matter
 
 
+def test_platonic_sentences_follow_the_path_and_the_map_fits_its_pairs():
+    from worldnav import platonic
+    path = np.zeros((10, 3))
+    path[:, 2] = np.linspace(0, 3.6, 10)                                     # a steady left turn, 0.4 rad per tick
+    assert list(platonic.labels_of(path)) == [1] * 5 + [4] * 4 + [6]         # keeps turning left, stops within a second, stopped
+    rng = np.random.default_rng(0)
+    z = rng.normal(size=(50, 8))
+    e = z @ rng.normal(size=(8, 3))
+    assert np.allclose(platonic.ridge(z, z, e, 1e-9), e, atol=1e-4)
+
+
 if __name__ == '__main__':
     for name, check in list(globals().items()):
         if name.startswith('test_'):
