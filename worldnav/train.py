@@ -32,7 +32,7 @@ def parse():
     p = argparse.ArgumentParser()
     p.add_argument('--name', required=True)
     p.add_argument('--fit', default='dev', choices=('dev', 'all'))
-    p.add_argument('--core', default='cmm', choices=('cmm', 'gru'))
+    p.add_argument('--core', default='cmm', choices=('cmm', 'gru', 'prnn', 'stpn', 'ctm', 'pctm'), help='prnn, stpn, ctm, pctm: post-deadline comparison cores from SakanaAI/plastic-rnns')
     p.add_argument('--backbone', default='cached', choices=('cached', *vlm.MODELS))
     p.add_argument('--lr-backbone', type=float, default=1e-4)
     p.add_argument('--rank', type=int, default=32)
@@ -51,6 +51,7 @@ def parse():
     p.add_argument('--handover', type=int, default=1, help='add the tracker end-point proposal token')
     p.add_argument('--memory', type=int, default=8, help='retrieved memory tokens per episode (0 = no retrieval)')
     p.add_argument('--augment', type=float, default=0.0, help='share of batches whose pictures are corrupted by robust.mixed (frozen encoders; retrieval tokens stay clean)')
+    p.add_argument('--kenyon', type=int, default=0, help='post-deadline variant: the head reads the context through a mushroom-body sparse code (1), with active dendrites (2)')
     p.add_argument('--mirror', action='store_true', help='train on left-right mirrored episodes half of the time (live backbone only)')
     p.add_argument('--midway', type=float, default=0.0, help='share of training batches that start from an intermediate frame (live backbone only)')
     p.add_argument('--tartan-repeat', type=int, default=1, help='times a TartanDrive episode is seen per epoch (4%% of training, 44.5%% of test)')
@@ -255,7 +256,7 @@ def main():
         midway = frames.Midway(bank, members_of(args.fit), prompts, catalog, args.memory, args.tartan_repeat, args.mirror)
         print(f'midway examples: {midway.count} frames', flush=True)
     model = TemporalHead(head_shape, catalog.centers, d=args.d, dropout=args.dropout,
-                         core=args.core, layers=args.layers, fuse=args.fuse, ltm=args.ltm).to(DEVICE)
+                         core=args.core, layers=args.layers, fuse=args.fuse, ltm=args.ltm, kenyon=args.kenyon).to(DEVICE)
     with torch.no_grad():
         model.loss(groups_of(torch.arange(2, device=DEVICE)), answers[:2], steps[:2])           # materialise lazy layers
     video_frames = frame_row = None

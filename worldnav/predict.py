@@ -33,7 +33,7 @@ def load_run(name):
     catalog = tokens.Catalog.load(state['catalog'], DEVICE)
     args = state['args']
     model = TemporalHead(state['context_shape'], catalog.centers, d=args['d'], dropout=args['dropout'], core=args['core'],
-                         layers=args['layers'], fuse=args.get('fuse', 0), ltm=args.get('ltm', 0)).to(DEVICE)
+                         layers=args['layers'], fuse=args.get('fuse', 0), ltm=args.get('ltm', 0), kenyon=args.get('kenyon', 0)).to(DEVICE)
     bank = memory.Bank(train.members_of(args['fit'])) if args.get('memory') else None
     backbone = None
     if state.get('backbone') is not None:

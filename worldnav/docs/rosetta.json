@@ -1,0 +1,146 @@
+{
+ "runs": {
+  "c_mir": "hidden (CMM)",
+  "c_gru": "hidden (GRU)",
+  "c_aug": "hidden (CMM, corrupted-picture training)"
+ },
+ "episodes": 4503,
+ "episodes per source": {
+  "huron": 951,
+  "recon": 1080,
+  "gostanford": 993,
+  "scand": 579,
+  "tartan": 900
+ },
+ "cka": {
+  "image": {
+   "image": 1.0,
+   "text": 0.24891185899843596,
+   "hidden (CMM)": 0.426636759748927,
+   "hidden (GRU)": 0.5095801441111565,
+   "action": 0.04460550155734457
+  },
+  "text": {
+   "image": 0.24891185899843596,
+   "text": 1.0,
+   "hidden (CMM)": 0.15530004667773836,
+   "hidden (GRU)": 0.1874967562671513,
+   "action": 0.03244191123261756
+  },
+  "hidden (CMM)": {
+   "image": 0.426636759748927,
+   "text": 0.15530004667773836,
+   "hidden (CMM)": 1.0,
+   "hidden (GRU)": 0.6821588667361678,
+   "action": 0.1247360849979133
+  },
+  "hidden (GRU)": {
+   "image": 0.5095801441111565,
+   "text": 0.1874967562671513,
+   "hidden (CMM)": 0.6821588667361678,
+   "hidden (GRU)": 1.0,
+   "action": 0.10222230866639252
+  },
+  "action": {
+   "image": 0.04460550155734457,
+   "text": 0.03244191123261756,
+   "hidden (CMM)": 0.1247360849979133,
+   "hidden (GRU)": 0.10222230866639252,
+   "action": 1.0
+  }
+ },
+ "cka of shuffled rows (image, action)": -0.00012249073942285113,
+ "probe R2": {
+  "image": {
+   "the move (position after 1 s)": 0.04579541473223085,
+   "end point": 0.012023277053474835,
+   "path length": 0.025628646211449425,
+   "number of poses (when to stop)": 0.01918693835607326
+  },
+  "text": {
+   "the move (position after 1 s)": 0.03522999314794848,
+   "end point": 0.07382473728176758,
+   "path length": 0.09252193304327114,
+   "number of poses (when to stop)": 0.09041700185033667
+  },
+  "image + text": {
+   "the move (position after 1 s)": 0.058290563337736225,
+   "end point": 0.07961736649510268,
+   "path length": 0.0995417016396731,
+   "number of poses (when to stop)": 0.08517880927155581
+  },
+  "hidden (CMM)": {
+   "the move (position after 1 s)": 0.1768884330289942,
+   "end point": 0.15878152867303535,
+   "path length": 0.1055945474131397,
+   "number of poses (when to stop)": 0.0867167310083958
+  },
+  "hidden (GRU)": {
+   "the move (position after 1 s)": 0.16870198987155946,
+   "end point": 0.1526257604277719,
+   "path length": 0.10337727209911766,
+   "number of poses (when to stop)": 0.08001190492009735
+  }
+ },
+ "under corrupted pictures": {
+  "Gaussian noise (sigma 25)": {
+   "hidden (CMM)": {
+    "same as clean": 0.5806686594930384,
+    "to action": 0.10610704539277793
+   },
+   "hidden (GRU)": {
+    "same as clean": 0.7352448988712975,
+    "to action": 0.0856519707048714
+   },
+   "hidden (CMM, corrupted-picture training)": {
+    "same as clean": 0.7959969143461941,
+    "to action": 0.13058564245872403
+   },
+   "image": {
+    "same as clean": 0.7613111222243998,
+    "to action": 0.04573933833351538
+   }
+  },
+  "JPEG quality 10": {
+   "hidden (CMM)": {
+    "same as clean": 0.5549652323898038,
+    "to action": 0.0968443468706763
+   },
+   "hidden (GRU)": {
+    "same as clean": 0.7126198041793199,
+    "to action": 0.0831135526896449
+   },
+   "hidden (CMM, corrupted-picture training)": {
+    "same as clean": 0.7596166468852589,
+    "to action": 0.11978586054638707
+   },
+   "image": {
+    "same as clean": 0.766330103442715,
+    "to action": 0.04674495835643535
+   }
+  },
+  "Gaussian blur (sigma 2 px)": {
+   "hidden (CMM)": {
+    "same as clean": 0.6372985810859756,
+    "to action": 0.10598138710951088
+   },
+   "hidden (GRU)": {
+    "same as clean": 0.7481128479021144,
+    "to action": 0.08288665142278129
+   },
+   "hidden (CMM, corrupted-picture training)": {
+    "same as clean": 0.835514048167078,
+    "to action": 0.13413918931325836
+   },
+   "image": {
+    "same as clean": 0.8644099606134228,
+    "to action": 0.04352827911694225
+   }
+  }
+ },
+ "clean hidden to action": {
+  "hidden (CMM)": 0.1247360849979133,
+  "hidden (GRU)": 0.10222230866639252,
+  "hidden (CMM, corrupted-picture training)": 0.13328964207150545
+ }
+}

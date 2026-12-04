@@ -85,6 +85,25 @@ def test_world_model_selectors_submit_the_candidate_they_rank_first():
     assert goal == 0.1 and instruction == 0.3                      # lowest LPIPS -> candidate 2, highest match -> candidate 3
 
 
+def test_kenyon_code_is_sparse_fixed_wiring_and_off_by_default():
+    from worldnav.model import KenyonCode, TemporalHead
+    code, x = KenyonCode(384, dendrites=4), torch.randn(2, 40, 384, generator=torch.Generator().manual_seed(0))
+    assert (code.wiring.sum(1) == 7).all() and not code.wiring.requires_grad         # each cell reads 7 inputs, never trained
+    drive = x @ code.wiring.T
+    assert abs(float((drive > drive.topk(code.winners, -1).values[..., -1:]).float().mean()) - 0.05) < 0.002   # 5% of the cells win
+    assert code(x).shape == x.shape
+    head = TemporalHead([(16, 1024), (1, 1024)], [torch.linspace(0, 1, 14), torch.linspace(-1, 1, 14), torch.linspace(-1, 1, 14)])
+    assert head.kenyon is None and not any('kenyon' in name for name in head.state_dict())   # the submitted architecture is untouched
+
+
+def test_cka_is_one_for_the_same_geometry_and_zero_for_unrelated_ones():
+    from worldnav import rosetta
+    g = torch.Generator().manual_seed(0)
+    x, y = torch.randn(400, 32, generator=g), torch.randn(400, 16, generator=g)
+    turn = torch.linalg.qr(torch.randn(32, 32, generator=g))[0]
+    assert abs(rosetta.cka(x, 3 * x @ turn) - 1) < 1e-9 and abs(rosetta.cka(x, y)) < 0.05      # rotation and scale do not matter
+
+
 if __name__ == '__main__':
     for name, check in list(globals().items()):
         if name.startswith('test_'):

@@ -19,6 +19,10 @@ instruction best (SigLIP 2; allowed inputs only) or (ii) are closest to the reco
 frames, so an upper reference). The official score of each submitted path goes to docs/imagine_select.json and .png;
 the clips with its largest gain and loss over the head's decision are filmed (imagine_choice*.gif).
 
+Robustness (--robust): the same test with frame 0 clean, with Gaussian noise and JPEG-compressed, for the head and the
+world model alike: is the world model still a judge, does its choice by a (clean) goal picture beat the head's decision,
+and how does that compare with the head trained with corrupted pictures (--aug) -> docs/imagine_robust.json, .png, .gif.
+
 Analysis only. The world model was trained on the raw source datasets (RECON, HuRoN, SCAND, TartanDrive;
 GoStanford is held out by its authors), so under rule 4 it must not feed a submitted model, and it does not.
 
@@ -42,8 +46,8 @@ import torch
 import torch.nn.functional as F
 from PIL import Image, ImageDraw
 
-from worldnav import data, decide, metric, scenarios
-from worldnav.predict import DEVICE, samples
+from worldnav import data, decide, features, metric, robust, scenarios
+from worldnav.predict import DEVICE, load_run, samples
 
 NWM = data.ROOT / 'external/opennwm/nwm'
 WEIGHTS = Path.home() / '.cache/worldnav/opennwm'
@@ -153,16 +157,18 @@ def table(clips, d):
     return out
 
 
-def film(wm, distance, name, r, paths, hues, faint=(), notes=None):
+def film(wm, distance, name, r, paths, hues, faint=(), notes=None, start=None):
     """GIF, tick by tick: the recorded frame and the view the world model imagines along each of `paths` {label: poses}
-    (the recorded path first) | bird's-eye view of those paths | LPIPS of each imagined view against the recorded frame."""
+    (the recorded path first) | bird's-eye view of those paths | LPIPS of each imagined view against the recorded frame.
+    `start` replaces frame 0 as the world model's input (a corrupted frame 0) and is shown first."""
     S, MUTED, INK, font = scenarios.S, scenarios.MUTED, scenarios.INK, scenarios.font
     frames, names, notes = scenarios.frames_of(r), list(paths), notes or {}
     ticks = list(range(1, len(frames)))
     same = torch.randn(4, 28, 28, generator=torch.Generator().manual_seed(0))
     action = [action_of(paths[n], t, r['source']) for n in names for t in ticks]
     torch.manual_seed(0)
-    pictures = imagine(wm, prepare(frames[0]).expand(len(action), -1, -1, -1), torch.tensor(action), torch.tensor(ticks * len(names)), same.expand(len(action), -1, -1, -1))
+    first = prepare(frames[0]) if start is None else start
+    pictures = imagine(wm, first.expand(len(action), -1, -1, -1), torch.tensor(action), torch.tensor(ticks * len(names)), same.expand(len(action), -1, -1, -1))
     real = torch.stack([prepare(frames[t]) for t in ticks])
     with torch.no_grad():
         far = distance(pictures.to(DEVICE), real.repeat(len(names), 1, 1, 1).to(DEVICE)).flatten().cpu().numpy().reshape(len(names), len(ticks))
@@ -174,22 +180,26 @@ def film(wm, distance, name, r, paths, hues, faint=(), notes=None):
     top = max(0.2, float(np.ceil(far.max() * 5) / 5))
     at = lambda k, v: (x0 + (x1 - x0) * k / max(len(ticks) - 1, 1), y1 - (y1 - y0) * v / top)
     out = []
-    for i in list(range(len(ticks))) + [len(ticks) - 1] * 8:
-        t = ticks[i]
+    for i in ([-1] * 8 if start is not None else []) + list(range(len(ticks))) + [len(ticks) - 1] * 8:
+        opening = i < 0                                            # the picture the models were given, before anything moves
+        t = 0 if opening else ticks[i]
         im = Image.new('RGB', (780 * S, 540 * S), scenarios.SURFACE)
         d = ImageDraw.Draw(im)
         write = lambda xy, s, f, fill=INK: d.text((xy[0] * S, xy[1] * S), s, font=f, fill=fill)
         for j, row in enumerate(text):
             write((12, 8 + 17 * j), row, font(12))
-        for j, title in enumerate(['recorded frame (never seen)'] + [f'imagined: {n}' for n in names]):
+        for j, title in enumerate(["input: the corrupted frame 0" if opening else 'recorded frame (never seen)'] + [f'imagined: {n}' for n in names]):
             x = 12 + 192 * j
             d.rectangle([x * S, 68 * S, (x + 180) * S, 72 * S], fill=hues[names[j - 1]] if j else MUTED)       # a wide bar: small swatches lose their hue in the GIF palette
             write((x, 50), title, font(11 if d.textlength(title, font=font(11)) <= 180 * S else 10))
-            im.paste(as_image(real[i]) if j == 0 else as_image(pictures[(j - 1) * len(ticks) + i]), (x * S, 74 * S))
+            if opening and j:
+                d.rectangle([x * S, 74 * S, (x + 180) * S, 254 * S], outline=scenarios.GRID, width=S)
+                continue
+            im.paste(as_image(first if opening else real[i]) if j == 0 else as_image(pictures[(j - 1) * len(ticks) + i]), (x * S, 74 * S))
             if j and t >= len(paths[names[j - 1]]) - 1:
                 write((x, 258), 'has stopped', font(10), MUTED)
         write((12, 258), f'tick {t} of {ticks[-1]}', font(10), MUTED)
-        scenarios.birdseye(d, box, paths, hues, t, faint)
+        scenarios.birdseye(d, box, paths, hues, 0 if opening else t, faint)
         # distance of each imagined view from the recorded frame, up to this tick
         write((408, 286), 'imagined view vs the recorded frame (LPIPS, lower = closer)', font(11), MUTED)
         for frac in (0.0, 0.5, 1.0):
@@ -202,13 +212,14 @@ def film(wm, distance, name, r, paths, hues, faint=(), notes=None):
             xy = [at(q, far[k, q]) for q in range(i + 1)]
             if len(xy) > 1:
                 d.line([(x * S, y * S) for x, y in xy], fill=hues[n], width=2 * S, joint='curve')
-            x, y = xy[-1]
-            d.ellipse([(x - 5) * S, (y - 5) * S, (x + 5) * S, (y + 5) * S], fill=scenarios.SURFACE)
-            d.ellipse([(x - 4) * S, (y - 4) * S, (x + 4) * S, (y + 4) * S], fill=hues[n])
+            if xy:
+                x, y = xy[-1]
+                d.ellipse([(x - 5) * S, (y - 5) * S, (x + 5) * S, (y + 5) * S], fill=scenarios.SURFACE)
+                d.ellipse([(x - 4) * S, (y - 4) * S, (x + 4) * S, (y + 4) * S], fill=hues[n])
             ly = y0 + 62 * k                                       # legend: a row per path, with its distance at this tick
             d.rectangle([626 * S, (ly + 2) * S, 766 * S, (ly + 6) * S], fill=hues[n])
             write((626, ly + 10), n, font(11))
-            write((626, ly + 26), f'LPIPS {far[k, i]:.2f}' + (f' · {notes[n]}' if n in notes else ''), font(10), MUTED)
+            write((626, ly + 26), ' · '.join(([] if opening else [f'LPIPS {far[k, i]:.2f}']) + ([notes[n]] if n in notes else [])), font(10), MUTED)
         out.append(im.resize((780, 540), Image.LANCZOS).quantize(colors=255, method=Image.MEDIANCUT, dither=Image.NONE))
     out[0].save(scenarios.OUT / f'{name}.gif', save_all=True, append_images=out[1:], duration=260, loop=0, optimize=True)
 
@@ -227,16 +238,52 @@ SELECTORS = ('random', "head's decision", 'WM + instruction', 'WM + goal picture
 VALID = ('huron', 'recon', 'scand')      # sources where the world model is a usable judge (section 7.1 of the README)
 
 
+def decision_first(decision, smooth, count, k):
+    """The decision, then the first k - 1 heading-smoothed samples of the belief that are not the decision again."""
+    out = [decision]
+    for p, n in zip(smooth, count):
+        if len(out) < k and not (n == len(decision) and np.allclose(p[:n, :2], decision[:, :2], atol=1e-4)):
+            out.append(p[:n])
+    return out
+
+
 def candidates_of(r, run, k):
     """The head's decision and k - 1 samples of its belief, heading smoothed as the decision's is -> k paths [poses, 3]."""
     poses, count = samples(run, r['split'], 64, tta=True)
     poses, count = poses[r['episode']][None], count[r['episode']][None]
     smooth = decide.heading_variants(poses, count)[0][0, 3 * count.shape[1]:].double().numpy()
-    out = [r['CMM_path']]
-    for p, n in zip(smooth, count[0].numpy()):
-        if len(out) < k and not (n == len(out[0]) and np.allclose(p[:n, :2], out[0][:, :2], atol=1e-4)):     # not the decision again
-            out.append(p[:n])
-    return out
+    return decision_first(r['CMM_path'], smooth, count[0].numpy(), k)
+
+
+def scores_of(r, paths):
+    """Official score of each path against the clip's recorded path."""
+    split = data.load(r['split'])
+    ti = split.traj_index[r['episode']]
+    pad = lambda p: np.concatenate([p, np.repeat(p[-1:], 65 - len(p), 0)])
+    return metric.score_pairs(np.stack([pad(p) for p in paths]), np.array([len(p) for p in paths]),
+                              np.repeat(split.poses[ti][None], len(paths), 0), np.repeat(split.length[ti], len(paths)))[:, 0]
+
+
+def views(wm, distance, clips, paths_of, start_of=lambda picture: picture):
+    """The view imagined 1, 2 and 4 s along every path of paths_of(clip index) (a path of None = no motion), from
+    start_of(frame 0) -> pictures [clips * horizons * paths, 3, 224, 224], their LPIPS against the recorded frame
+    [clips, horizons, paths]. Every path of a clip starts from the same noise."""
+    first, real, action, ticks, noise = [], [], [], [], []
+    g = torch.Generator().manual_seed(0)
+    for c, r in enumerate(clips):
+        frames = scenarios.frames_of(r)
+        start = start_of(prepare(frames[0]))
+        for t in HORIZONS:
+            same = torch.randn(4, 28, 28, generator=g)
+            for p in paths_of(c):
+                first.append(start); real.append(prepare(frames[t])); noise.append(same); ticks.append(t)
+                action.append(action_of(p, t, r['source']))
+    torch.manual_seed(0)
+    pictures = imagine(wm, torch.stack(first), torch.tensor(action), torch.tensor(ticks), torch.stack(noise))
+    real = torch.stack(real)
+    with torch.no_grad():
+        far = torch.cat([distance(pictures[i:i + 512].to(DEVICE), real[i:i + 512].to(DEVICE)).flatten().cpu() for i in range(0, len(real), 512)]).numpy()
+    return pictures, far.reshape(len(clips), len(HORIZONS), -1)
 
 
 @torch.no_grad()
@@ -256,29 +303,14 @@ def instruction_match(pictures, owner, sentences):
 def choose(wm, distance, clips, run, k):
     """Per clip: the k candidates, their official score, and the two world-model readings of each (mean over HORIZONS):
     LPIPS of the imagined view against the recorded frame, and SigLIP 2 match of the imagined view with the instruction."""
-    first, real, action, ticks, noise, owner, rows = [], [], [], [], [], [], []
-    g = torch.Generator().manual_seed(0)
-    for c, r in enumerate(clips):
-        split, frames, paths = data.load(r['split']), scenarios.frames_of(r), candidates_of(r, run, k)
-        ti = split.traj_index[r['episode']]
-        pad = lambda p: np.concatenate([p, np.repeat(p[-1:], 65 - len(p), 0)])
-        score = metric.score_pairs(np.stack([pad(p) for p in paths]), np.array([len(p) for p in paths]), np.repeat(split.poses[ti][None], k, 0), np.repeat(split.length[ti], k))[:, 0]
-        assert abs(score[0] - r['CMM_score']) < 1e-9, r['id']          # candidate 0 is the head's decision
-        rows.append({'record': r, 'paths': paths, 'score': score})
-        start = prepare(frames[0])
-        for t in HORIZONS:
-            same = torch.randn(4, 28, 28, generator=g)                  # every candidate of a clip starts from the same noise
-            for p in paths:
-                first.append(start); real.append(prepare(frames[t])); noise.append(same); ticks.append(t); owner.append(c)
-                action.append(action_of(p, t, r['source']))
-    torch.manual_seed(0)
-    pictures = imagine(wm, torch.stack(first), torch.tensor(action), torch.tensor(ticks), torch.stack(noise))
-    real = torch.stack(real)
-    with torch.no_grad():
-        far = torch.cat([distance(pictures[i:i + 512].to(DEVICE), real[i:i + 512].to(DEVICE)).flatten().cpu() for i in range(0, len(real), 512)]).numpy()
-    match = instruction_match(pictures, owner, [data.load(r['split']).instruction[r['episode']] for r in clips])
-    for c, row in enumerate(rows):                                      # [clip, horizon, candidate] -> mean over horizons
-        row['lpips'], row['match'] = (x.reshape(len(clips), len(HORIZONS), k)[c].mean(0) for x in (far, match))
+    rows = [{'record': r, 'paths': candidates_of(r, run, k)} for r in clips]
+    for row in rows:
+        row['score'] = scores_of(row['record'], row['paths'])
+        assert abs(row['score'][0] - row['record']['CMM_score']) < 1e-9, row['record']['id']       # candidate 0 is the head's decision
+    pictures, far = views(wm, distance, clips, lambda c: rows[c]['paths'])
+    match = instruction_match(pictures, np.repeat(np.arange(len(clips)), len(HORIZONS) * k), [data.load(r['split']).instruction[r['episode']] for r in clips])
+    for c, row in enumerate(rows):
+        row['lpips'], row['match'] = far[c].mean(0), match.reshape(len(clips), len(HORIZONS), k)[c].mean(0)
     return rows
 
 
@@ -313,6 +345,92 @@ def selection_figure(result, k):
                    hues=['#a8a8a8', scenarios.COLOR['CMM'], '#c2428a', CHOICE, scenarios.INK])
 
 
+# ---- robustness: the same test when frame 0 is corrupted, for the head and for the world model alike ----
+
+CONDITIONS = {'clean': 'clean', 'Gaussian noise (sigma 25)': 'noise σ 25', 'JPEG quality 10': 'JPEG quality 10'}     # the weak points of README section 7.2
+GROUPS = {'valid': 'HuRoN + RECON + SCAND', 'tartan': 'TartanDrive', 'gostanford': 'GoStanford', 'all': 'all five sources'}
+ROBUST = ("head's decision", 'WM + goal picture', 'head trained with corrupted pictures', 'best of the candidates')
+AUGMENTED = '#1a9f77'                    # the head trained with corrupted pictures, as in docs/robustness_aug.png
+
+
+def corrupted_start(condition):
+    """The condition's corruption (robust.PICTURE) on the world model's own input picture [3, 224, 224] in [-1, 1]."""
+    return lambda x: x if condition == 'clean' else robust.PICTURE[condition](((x[None] + 1) * 127.5).round().byte())[0].float() / 127.5 - 1
+
+
+@torch.no_grad()
+def decisions(models, clips, k):
+    """Per run and clip, from the pictures `features` serves right now: the run's decision over 64 samples, then
+    k - 1 other samples of that belief."""
+    out = {}
+    for run, (model, catalog, context_of) in models.items():
+        torch.manual_seed(0)
+        out[run] = [None] * len(clips)
+        for name in robust.SPLITS:
+            index = [c for c, r in enumerate(clips) if r['split'] == name]
+            context = context_of(name)
+            for start in range(0, len(index), 96):
+                part = index[start:start + 96]
+                poses, count = decide.candidates(model, catalog, context.batch(torch.as_tensor([clips[c]['episode'] for c in part], device=DEVICE)), 64)
+                best, n = decide.pick(poses, count, 'smooth')
+                smooth = decide.heading_variants(poses, count)[0][:, 3 * count.shape[1]:].double().cpu().numpy()
+                for j, c in enumerate(part):
+                    out[run][c] = decision_first(best[j, :n[j]].double().cpu().numpy(), smooth[j], count[j].cpu().numpy(), k)
+    return out
+
+
+def robust_report(wm, distance, clips, runs, k):
+    """docs/imagine_robust.json, .png and .gif: with frame 0 clean, noisy or JPEG-compressed for the head and the world
+    model alike, (a) is the world model still a judge (recorded path against no motion), (b) the score of the head's
+    decision, of the world model's choice among its k candidates by a clean goal picture, and of the decision of the
+    head trained with corrupted pictures. runs = (head, head trained with corrupted pictures)."""
+    clean = {'pixels': {s: features.pixels(s) for s in robust.SPLITS}, 'texts': {s: features.texts(s) for s in robust.SPLITS}}
+    models = {run: load_run(run) for run in runs}
+    result, kept = {}, {}
+    for condition in CONDITIONS:
+        if condition == 'clean':
+            paths = decisions(models, clips, k)
+        else:
+            with robust.corrupted('picture', robust.PICTURE[condition], clean):
+                paths = decisions(models, clips, k)
+        head, sturdy = (paths[run] for run in runs)
+        score = np.array([scores_of(r, p) for r, p in zip(clips, head)])                       # [clips, k]
+        other = np.array([scores_of(r, p[:1])[0] for r, p in zip(clips, sturdy)])
+        far = views(wm, distance, clips, lambda c: head[c] + [clips[c]['truth'], None], corrupted_start(condition))[1].mean(1)   # [clips, k + 2]
+        vote = score[np.arange(len(clips)), far[:, :k].argmin(1)]
+        result[condition], kept[condition] = {}, (head, sturdy, score, other)
+        for group in GROUPS:
+            rows = np.array([group == 'all' or r['source'] == group or (group == 'valid' and r['source'] in VALID) for r in clips])
+            result[condition][group] = {'clips': int(rows.sum()), 'recorded path LPIPS': float(far[rows, k].mean()), 'no motion LPIPS': float(far[rows, k + 1].mean()),
+                                        'recorded closer than no motion': float((far[rows, k] < far[rows, k + 1]).mean()),
+                                        **{name: 100 * float(x[rows].mean()) for name, x in zip(ROBUST, (score[:, 0], vote, other, score.max(1)))},
+                                        'random': 100 * float(score[rows].mean()), 'WM + goal picture: better': float((vote > score[:, 0])[rows].mean()),
+                                        'WM + goal picture: worse': float((vote < score[:, 0])[rows].mean())}
+            print(f'{condition:26s} {group:10s} ' + '  '.join(f'{name} {value:.2f}' if value < 1.5 else f'{name} {value:.1f}' for name, value in result[condition][group].items()), flush=True)
+    noise = 'Gaussian noise (sigma 25)'
+    head, sturdy, score, other = kept[noise]
+    c = int(np.argmax(other - score[:, 0]))                           # under noise, where training with corrupted pictures gains most
+    r = clips[c]
+    film(wm, distance, 'imagine_robust', r, {'recorded path': r['truth'], 'CMM path': head[c][0], 'augmented CMM path': sturdy[c][0]},
+         {'recorded path': scenarios.INK, 'CMM path': scenarios.COLOR['CMM'], 'augmented CMM path': AUGMENTED},
+         notes={'CMM path': f'score {100 * score[c, 0]:.0f}', 'augmented CMM path': f'score {100 * other[c]:.0f}'}, start=corrupted_start(noise)(prepare(scenarios.frames_of(r)[0])))
+    (scenarios.OUT / 'imagine_robust.json').write_text(json.dumps({
+        'world_model': 'OpenNWM stage 2 (arXiv:2611.01844)', 'head': runs[0], 'head trained with corrupted pictures': runs[1], 'candidates': k,
+        'note': 'frame 0 is corrupted for the head and for the world model; the goal pictures (recorded frames) stay clean; 64 samples, no mirrored view',
+        'conditions': result, 'film': {'id': r['id'], 'source': r['source'], 'head_score': 100 * float(score[c, 0]), 'augmented_score': 100 * float(other[c])}}, indent=1))
+    robust_figure(result, k)
+
+
+def robust_figure(result, k):
+    """docs/imagine_robust.png from the table of robust_report."""
+    labels = [(condition, group) for group in ('valid', 'tartan', 'all') for condition in CONDITIONS]
+    scenarios.bars('imagine_robust', f'Corrupted frame 0: the head, the world model (WM) choosing among its {k} candidates, and the retrained head',
+                   [f'{GROUPS[group]} · {CONDITIONS[condition]}' for condition, group in labels],
+                   {name: [result[condition][group][name] for condition, group in labels] for name in ROBUST},
+                   'Frame 0 is corrupted for the head and for the world model alike; the goal picture stays clean and is not available in the test.',
+                   hues=[scenarios.COLOR['CMM'], CHOICE, AUGMENTED, scenarios.INK])
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--cmm', default='c_mir')
@@ -320,10 +438,14 @@ def main():
     p.add_argument('--clips', type=int, default=48, help='clips per source; 0 skips both tables')
     p.add_argument('--films', nargs='*', default=['recon_1', 'gostanford_1', 'tartan_1'], help='scenario clips to film')
     p.add_argument('--select', type=int, default=8, help='candidates the world model chooses among; 0 skips that table')
+    p.add_argument('--robust', action='store_true', help='only the corrupted-frame-0 test (docs/imagine_robust.*)')
+    p.add_argument('--aug', default='c_aug', help='the head trained with corrupted pictures, for --robust')
     p.add_argument('--no-witness', action='store_true', help='skip the recorded / CMM / GRU / no-motion table (keep docs/imagine.json)')
     args = p.parse_args()
     records = scenarios.compare(args.cmm, args.gru)
     wm, distance = world_model(), lpips_distance()
+    if args.robust:
+        return robust_report(wm, distance, draw(records, args.clips), (args.cmm, args.aug), args.select)
     hues = {'recorded path': scenarios.INK, 'CMM path': scenarios.COLOR['CMM'], 'GRU path': scenarios.COLOR['GRU']}
     for name, r in scenarios.select(records):
         if name in args.films:

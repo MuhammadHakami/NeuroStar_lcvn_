@@ -1,0 +1,177 @@
+{
+ "world_model": "OpenNWM stage 2 (arXiv:2611.01844)",
+ "head": "c_mir",
+ "head trained with corrupted pictures": "c_aug",
+ "candidates": 8,
+ "note": "frame 0 is corrupted for the head and for the world model; the goal pictures (recorded frames) stay clean; 64 samples, no mirrored view",
+ "conditions": {
+  "clean": {
+   "valid": {
+    "clips": 6,
+    "recorded path LPIPS": 0.2992345690727234,
+    "no motion LPIPS": 0.41988345980644226,
+    "recorded closer than no motion": 1.0,
+    "head's decision": 48.65006008098558,
+    "WM + goal picture": 49.01712808430401,
+    "head trained with corrupted pictures": 41.59849442008645,
+    "best of the candidates": 64.59358877402295,
+    "random": 36.74581325914563,
+    "WM + goal picture: better": 0.3333333333333333,
+    "WM + goal picture: worse": 0.5
+   },
+   "tartan": {
+    "clips": 2,
+    "recorded path LPIPS": 0.4055534899234772,
+    "no motion LPIPS": 0.4301534593105316,
+    "recorded closer than no motion": 0.5,
+    "head's decision": 71.3367804984292,
+    "WM + goal picture": 57.52613822156651,
+    "head trained with corrupted pictures": 66.23111973170367,
+    "best of the candidates": 83.95915310090089,
+    "random": 63.08566033143499,
+    "WM + goal picture: better": 0.0,
+    "WM + goal picture: worse": 1.0
+   },
+   "gostanford": {
+    "clips": 2,
+    "recorded path LPIPS": 0.5643959045410156,
+    "no motion LPIPS": 0.5228224992752075,
+    "recorded closer than no motion": 0.0,
+    "head's decision": 41.04724736783949,
+    "WM + goal picture": 44.40162459329847,
+    "head trained with corrupted pictures": 42.19721242089436,
+    "best of the candidates": 51.85003697913106,
+    "random": 37.01741025733713,
+    "WM + goal picture: better": 0.5,
+    "WM + goal picture: worse": 0.0
+   },
+   "all": {
+    "clips": 10,
+    "recorded path LPIPS": 0.3735305964946747,
+    "no motion LPIPS": 0.44252529740333557,
+    "recorded closer than no motion": 0.7,
+    "head's decision": 51.666841621845094,
+    "WM + goal picture": 49.79582941355541,
+    "head trained with corrupted pictures": 46.64476308257147,
+    "best of the candidates": 65.91799128042017,
+    "random": 42.068102073241796,
+    "WM + goal picture: better": 0.3,
+    "WM + goal picture: worse": 0.5
+   }
+  },
+  "Gaussian noise (sigma 25)": {
+   "valid": {
+    "clips": 6,
+    "recorded path LPIPS": 0.6245444416999817,
+    "no motion LPIPS": 0.6908305287361145,
+    "recorded closer than no motion": 1.0,
+    "head's decision": 35.109285511176495,
+    "WM + goal picture": 25.77543831056847,
+    "head trained with corrupted pictures": 36.78398411164969,
+    "best of the candidates": 56.90856717030118,
+    "random": 31.47589129766401,
+    "WM + goal picture: better": 0.16666666666666666,
+    "WM + goal picture: worse": 0.5
+   },
+   "tartan": {
+    "clips": 2,
+    "recorded path LPIPS": 0.5197094678878784,
+    "no motion LPIPS": 0.5338216423988342,
+    "recorded closer than no motion": 0.5,
+    "head's decision": 54.872439298724416,
+    "WM + goal picture": 39.84798032856756,
+    "head trained with corrupted pictures": 81.49003592758336,
+    "best of the candidates": 62.237579769246246,
+    "random": 44.582137710998786,
+    "WM + goal picture: better": 0.0,
+    "WM + goal picture: worse": 1.0
+   },
+   "gostanford": {
+    "clips": 2,
+    "recorded path LPIPS": 0.7688564658164978,
+    "no motion LPIPS": 0.9595004320144653,
+    "recorded closer than no motion": 1.0,
+    "head's decision": 33.738448147594625,
+    "WM + goal picture": 28.1766550202022,
+    "head trained with corrupted pictures": 39.7241583538329,
+    "best of the candidates": 69.66301014041501,
+    "random": 38.54591329637564,
+    "WM + goal picture: better": 0.0,
+    "WM + goal picture: worse": 0.5
+   },
+   "all": {
+    "clips": 10,
+    "recorded path LPIPS": 0.6324397921562195,
+    "no motion LPIPS": 0.7131627202033997,
+    "recorded closer than no motion": 0.9,
+    "head's decision": 38.787748795969705,
+    "WM + goal picture": 29.070190056095036,
+    "head trained with corrupted pictures": 46.313229323273056,
+    "best of the candidates": 60.52525828411297,
+    "random": 35.51114498007329,
+    "WM + goal picture: better": 0.1,
+    "WM + goal picture: worse": 0.6
+   }
+  },
+  "JPEG quality 10": {
+   "valid": {
+    "clips": 6,
+    "recorded path LPIPS": 0.40583860874176025,
+    "no motion LPIPS": 0.47354626655578613,
+    "recorded closer than no motion": 0.8333333333333334,
+    "head's decision": 48.38358696399519,
+    "WM + goal picture": 34.93519089071817,
+    "head trained with corrupted pictures": 35.28714801759809,
+    "best of the candidates": 67.56770128803204,
+    "random": 35.404175014888914,
+    "WM + goal picture: better": 0.3333333333333333,
+    "WM + goal picture: worse": 0.5
+   },
+   "tartan": {
+    "clips": 2,
+    "recorded path LPIPS": 0.5476576685905457,
+    "no motion LPIPS": 0.5514758229255676,
+    "recorded closer than no motion": 0.5,
+    "head's decision": 33.63112827627822,
+    "WM + goal picture": 29.605078415968716,
+    "head trained with corrupted pictures": 72.513184809255,
+    "best of the candidates": 46.61681283138089,
+    "random": 29.628904754741875,
+    "WM + goal picture: better": 0.5,
+    "WM + goal picture: worse": 0.5
+   },
+   "gostanford": {
+    "clips": 2,
+    "recorded path LPIPS": 0.6003681421279907,
+    "no motion LPIPS": 0.5642454624176025,
+    "recorded closer than no motion": 0.0,
+    "head's decision": 37.958349219197565,
+    "WM + goal picture": 9.728164212359701,
+    "head trained with corrupted pictures": 39.925327613229754,
+    "best of the candidates": 50.32383570106249,
+    "random": 24.768468444692726,
+    "WM + goal picture: better": 0.0,
+    "WM + goal picture: worse": 1.0
+   },
+   "all": {
+    "clips": 10,
+    "recorded path LPIPS": 0.47310829162597656,
+    "no motion LPIPS": 0.5072720050811768,
+    "recorded closer than no motion": 0.6,
+    "head's decision": 43.34804767749228,
+    "WM + goal picture": 28.827763060096583,
+    "head trained with corrupted pictures": 43.65999129505581,
+    "best of the candidates": 59.928750479307894,
+    "random": 32.12197964882028,
+    "WM + goal picture: better": 0.3,
+    "WM + goal picture: worse": 0.6
+   }
+  }
+ },
+ "film": {
+  "id": "Feb-21-2023-soda3-intloss_00000020_0_5_0_0",
+  "source": "huron",
+  "head_score": 0.0,
+  "augmented_score": 40.66413609316732
+ }
+}

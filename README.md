@@ -20,6 +20,7 @@ model with a plain GRU core. The model saw only the first frame and the sentence
 | Full technical reference (every hyperparameter, data split, retrieval details, compute) | [`worldnav/README.md`](worldnav/README.md) |
 | Regenerate the submitted file from the released weights | [Reproduce](#reproduce-in-a-few-lines) |
 | Robustness: a world model as witness, corrupted inputs, unseen drives and robots | [Section 7](#7-robustness-where-it-holds-and-where-it-breaks) |
+| Biologically plausible parts from our WACV 2027 paper: Rosetta geometry, a mushroom-body code | [Section 8](#8-biologically-plausible-parts-adapted-from-our-wacv-2027-paper) |
 | The LCVN baseline this repository started from | [`README_LCVN.md`](README_LCVN.md) |
 
 ## 1. The problem is a timing problem
@@ -441,6 +442,103 @@ python -m worldnav.robust --runs c_mir c_gru                     # -> worldnav/d
 python -m worldnav.imagine --cmm c_mir --gru c_gru               # -> worldnav/docs/imagine*.json, imagine*.png, imagine_*.gif (setup in the file's header)
 python -m worldnav.test_worldnav                                 # CPU checks: clip rule, left/right swap, metric, fold protocols
 ```
+
+## 8. Biologically plausible parts, adapted from our WACV 2027 paper
+
+Our WACV 2027 paper [*Same States, Different Choices*](https://github.com/MuhammadHakami/human_rat_choices)
+trains identical visual agents on the recorded choices of people and rats in the same mazes, and
+studies what the choices do to transfer, forgetting and the vision-language-action geometry of the
+agents, with brain-like circuits as learners. This section carries three of its parts over to this
+model. All of it was run after the deadline and none of it is in the submitted model.
+
+### 8.1 Rosetta geometry: where the action lives
+
+The paper's Rosetta analysis describes the same moment in several modalities and asks which of them
+share a geometry (linear CKA; 1 = the same, 0 = unrelated). Here the moment is the start of a
+held-out episode (4,503 episodes), and the modalities are the picture (DINOv2 class token), the
+instruction (BGE embedding), the head's hidden state at tick 0 (after reading both, before it has
+moved) and the recorded path. CKA is computed inside each source and averaged over the five, so
+"which robot is this" cannot produce the result.
+
+![Linear CKA between image, text, hidden state and action](worldnav/docs/rosetta.png)
+
+- **The picture and the instruction say almost nothing linear about the action** (CKA 0.04 and 0.03;
+  shuffled rows give 0.00). The paper found the same for its maze agents (image to action 0.09).
+- **The head's state is closer to the action than either input** (CMM 0.12, GRU 0.10). The ordering
+  is the paper's (hidden to action 0.58 there); the value is much lower here, because one frame and
+  one sentence leave most of a real route open.
+- **The two cores build similar states** (CKA 0.68), and the GRU's stays closer to the picture
+  (0.51 against 0.43).
+
+![What a linear probe reads of the action from each modality](worldnav/docs/rosetta_probe.png)
+
+| Ridge probe, R² on held-out trajectories | Picture | Instruction | Both | Hidden (CMM) | Hidden (GRU) |
+|---|---|---|---|---|---|
+| The move (position after 1 s) | 0.05 | 0.04 | 0.06 | **0.18** | 0.17 |
+| End point | 0.01 | 0.07 | 0.08 | **0.16** | 0.15 |
+| Path length | 0.03 | 0.09 | 0.10 | 0.11 | 0.10 |
+| Number of poses (when to stop) | 0.02 | 0.09 | 0.09 | 0.09 | 0.08 |
+
+- **One view predicts the move, not the route**, the paper's headline for this analysis: the picture
+  reads the first second (0.05) better than the end point (0.01). The route is in the instruction
+  (0.07 to 0.09 for end point, length and stop time).
+- **The head turns both into a plan for where to go:** its state triples the picture-plus-instruction
+  probe for the move and doubles it for the end point.
+- **When to stop is not in the starting state.** For path length and number of poses the hidden
+  state reads no more than the instruction alone. The timing is decided tick by tick, which is the
+  job of the clock of section 4.
+- All of these R² are low: most of a recorded path cannot be read linearly from its start.
+
+![How much of the hidden geometry survives a corrupted picture](worldnav/docs/rosetta_robust.png)
+
+**The geometry also explains the robustness results of section 7.** A corrupted picture moves the
+DINOv2 class token itself (CKA with its clean self 0.76 under noise, 0.77 under JPEG, 0.86 under
+blur). The CMM head amplifies that shift (0.58, 0.55, 0.64), the GRU roughly passes it on
+(0.74, 0.71, 0.75), and the CMM trained with corrupted pictures reduces it (0.80, 0.76, 0.84).
+That is the same order as the scores under corruption in sections 7.2 and 7.4.
+
+### 8.2 A mushroom-body code between the backbone and the head
+
+The paper's brain-like learners keep what they learn behind a mushroom-body code: a fixed, sparse,
+random expansion onto many Kenyon cells, a winner-take-all that leaves few of them active, and a
+readout that is the only part that learns. `model.KenyonCode` puts that code between the backbone
+and the head (`train.py --kenyon 1`, off by default): every context token is spread onto 4,096 cells
+that each read 7 of its 384 inputs through wiring that is never trained, the most active 5% keep
+their activity, and a learned readout hands the result to the core. The head then sees the picture
+and the instruction only through this code. A second variant (`--kenyon 2`) adds the paper's
+active-dendrite mechanism (Iyer et al. 2022): each cell has four fixed random dendritic segments
+that read the mean context token, and the best-matching segment scales the cell's drive before the
+winner-take-all.
+
+![The Kenyon-code heads under corrupted pictures and instructions](worldnav/docs/robustness_kenyon.png)
+
+| Held-out estimate | CMM (`c_mir`) | + Kenyon code (`c_kc`) | + active dendrites (`c_kcd`) |
+|---|---|---|---|
+| Clean | 50.29 | 50.28 | 49.79 |
+| Gaussian noise σ 25 | 42.98 | **44.54** | 43.87 |
+| JPEG quality 10 | 40.63 | **42.20** | 42.05 |
+| Gaussian blur σ 2 px | 47.30 | **48.10** | 47.40 |
+| Camera shifted 10% sideways | 48.65 | **49.06** | 47.87 |
+| Quarter of the picture blacked out | **46.28** | 42.22 | 41.30 |
+| Left and right swapped in the instruction | 43.12 | 42.75 | 42.88 |
+
+- **The sparse code costs nothing on clean pictures** (50.28 against 50.29), although 4,096 cells
+  with fixed wiring now sit between the backbone and the head.
+- **It recovers part of the pixel-corruption loss without ever seeing a corrupted picture:** +1.6
+  under noise and under JPEG. The gain is all on TartanDrive (+4.9 and +5.5 there); in-domain it is
+  1.2 to 1.6 lower.
+- **It makes occlusion worse** (−4.1, and −6.9 on TartanDrive). A plausible reading, not tested: a
+  winner-take-all is stable when every input moves a little and unstable when a block of inputs is
+  replaced outright.
+- **Active dendrites do not help here:** lower on clean pictures and no better under corruption.
+- **The prior is much weaker than the data.** Training with corrupted pictures (section 7.4) reaches
+  49.16 and 49.14 under noise and JPEG; the Kenyon code closes about a fifth to a quarter of that gap.
+
+One seed per model, so gaps under about a point should not be read as differences.
+
+Regenerate: `python -m worldnav.rosetta`, and for the Kenyon heads
+`python -m worldnav.train --name c_kc --mirror --memory 0 --handover 0 --epochs 10 --kenyon 1` followed by
+`python -m worldnav.robust --runs c_mir c_kc c_kcd --out robustness_kenyon`.
 
 ## Reproduce in a few lines
 

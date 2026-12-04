@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import shutil
 from contextlib import contextmanager
 from pathlib import Path
@@ -26,6 +27,9 @@ from worldnav import data, decide, features, metric, train
 from worldnav.predict import DEVICE, load_run
 
 OUT = Path(__file__).parent / 'docs'
+LABEL = {'c_mir': 'CMM core (the submitted kind)', 'c_gru': 'GRU control', 'c_aug': 'CMM + corrupted-picture training',
+         'c_kc': 'CMM + Kenyon code', 'c_kcd': 'CMM + Kenyon code + active dendrites',
+         'c_ctm': 'CTM (plastic-rnns)', 'c_pctm': 'Plastic CTM (plastic-rnns)', 'c_prnn': 'Plastic RNN, Hebbian (plastic-rnns)', 'c_stpn': 'STPN (plastic-rnns)'}
 SPLITS = ('val_seen', 'val_unseen')
 
 
@@ -140,7 +144,7 @@ def augmented_load(split, grid=4, mirror=False):
 @contextmanager
 def corrupted(kind, fn, clean):
     """Make `features` see corrupted pictures or instructions, with its cache pointed at a scratch folder."""
-    scratch = features.CACHE / 'robust_scratch'
+    scratch = features.CACHE / f'robust_scratch_{os.getpid()}'      # per process: two analyses may run at once
     shutil.rmtree(scratch, ignore_errors=True); scratch.mkdir(parents=True)
     for f in features.CACHE.glob(('text_' if kind == 'picture' else 'image_') + '*'):      # the untouched modality
         (scratch / f.name).symlink_to(f.resolve())
@@ -185,22 +189,53 @@ def score(model, catalog, context_of, sets, n=32):
 
 
 def figure(table, name='robustness'):
-    """docs/<name>.png: held-out estimate of the first two runs under every condition."""
+    """docs/<name>.png: held-out estimate of the first three runs under every condition."""
     from worldnav import scenarios
-    (a, b), names = list(table)[:2], list(next(iter(table.values())))
-    legend = {'c_mir': 'CMM core', 'c_gru': 'GRU control', 'c_aug': 'CMM core trained with corrupted pictures'}
+    runs, names = list(table)[:3], list(next(iter(table.values())))
+    legend = {'c_mir': 'CMM core', 'c_gru': 'GRU control', 'c_aug': 'CMM core trained with corrupted pictures',
+              'c_kc': 'CMM core reading a Kenyon code', 'c_kcd': 'Kenyon code with active dendrites'}
+    hue = {'c_mir': scenarios.COLOR['CMM'], 'c_gru': scenarios.COLOR['GRU'], 'c_aug': '#1a9f77', 'c_kc': '#c2428a', 'c_kcd': '#b8860b'}   # a colour stays with its model
     scenarios.bars(name, 'Held-out estimate when the picture or the instruction is corrupted (nothing retrained)', names,
-                   {legend.get(a, a): [table[a][n]['estimate'] for n in names], legend.get(b, b): [table[b][n]['estimate'] for n in names]},
-                   'Every third val_seen trajectory + TartanDrive fold 0, 32 samples per episode, one seed.', top=70,
-                   hues=None if b == 'c_gru' else [scenarios.COLOR['CMM'], '#1a9f77'])       # orange stays the GRU's colour
+                   {legend.get(run, run): [table[run][n]['estimate'] for n in names] for run in runs},
+                   'Every third val_seen trajectory + TartanDrive fold 0, 32 samples per episode, one seed.', top=70, hues=[hue[run] for run in runs])
+
+
+def compare():
+    """docs/cores.json and cores.png: every analysis model of docs/robustness*.json side by side (clean, noise, JPEG, blur),
+    with the Rosetta numbers of docs/rosetta.json where it has them."""
+    from worldnav import scenarios
+    runs = {}
+    for path in [OUT / 'robustness.json'] + sorted(OUT.glob('robustness_*.json')):
+        for run, table in json.loads(path.read_text()).items():
+            runs.setdefault(run, table)
+    rosetta = json.loads((OUT / 'rosetta.json').read_text()) if (OUT / 'rosetta.json').exists() else {}
+    columns = {'clean': 'clean', 'noise σ 25': 'Gaussian noise (sigma 25)', 'JPEG quality 10': 'JPEG quality 10', 'blur σ 2': 'Gaussian blur (sigma 2 px)',
+               'left/right swapped': 'left and right swapped'}
+    order = [run for run in LABEL if run in runs]
+    out = {}
+    for run in order:
+        t = runs[run]
+        out[run] = {'label': LABEL[run], 'in-domain': t['clean']['in_domain'], 'TartanDrive': t['clean']['tartan'], **{c: t[name]['estimate'] for c, name in columns.items()},
+                    'hidden to action CKA': rosetta.get('clean hidden to action', {}).get(run),
+                    'geometry kept under noise': rosetta.get('under corrupted pictures', {}).get('Gaussian noise (sigma 25)', {}).get(run, {}).get('same as clean')}
+        print(f"| {LABEL[run]} | " + ' | '.join('' if v is None else f'{v:.2f}' for k, v in out[run].items() if k != 'label') + ' |')
+    (OUT / 'cores.json').write_text(json.dumps(out, indent=1))
+    scenarios.bars('cores', 'Every core and neck variant under the same recipe: held-out estimate, clean and with a corrupted picture', [LABEL[r] for r in order],
+                   {c: [out[r][c] for r in order] for c in ('clean', 'noise σ 25', 'JPEG quality 10')},
+                   'Every third val_seen trajectory + TartanDrive fold 0, 32 samples per episode, one seed per model, no retrieval.', top=70,
+                   hues=['#191919', '#257de0', '#b8860b'])
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--runs', nargs='+', default=['c_mir', 'c_gru'])
     p.add_argument('--out', default='robustness', help='name of the json and png written to docs/')
+    p.add_argument('--only', nargs='*', default=None, help='run only the conditions whose name contains one of these words')
+    p.add_argument('--compare', action='store_true', help='collect every docs/robustness*.json into docs/cores.json and cores.png')
     p.add_argument('--figure-only', action='store_true', help='redraw docs/robustness.png from docs/robustness.json')
     args = p.parse_args()
+    if args.compare:
+        return compare()
     if args.figure_only:
         return figure(json.loads((OUT / f'{args.out}.json').read_text()), args.out)
     sets = held_out()
@@ -213,6 +248,8 @@ def main():
         table[run]['clean'] = dict(zip(('estimate', 'in_domain', 'tartan'), numbers))
     for kind, conditions in (('picture', PICTURE), ('instruction', TEXT)):
         for name, fn in conditions.items():
+            if args.only is not None and not any(word in name for word in args.only):
+                continue
             with corrupted(kind, fn, clean):
                 for run, loaded in models.items():
                     *numbers, bearing = score(*loaded, sets)
@@ -224,7 +261,8 @@ def main():
                                                            for run in args.runs), flush=True)
     OUT.mkdir(exist_ok=True)
     (OUT / f'{args.out}.json').write_text(json.dumps(table, indent=1))
-    figure(table, args.out)
+    if args.only is None:
+        figure(table, args.out)
     print('clean       ' + ' | '.join(f"{run} {table[run]['clean']['estimate']:.2f}" for run in args.runs))
 
 
