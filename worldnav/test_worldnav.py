@@ -77,6 +77,14 @@ def test_world_model_action_units_and_stopping():
     assert imagine.prepare(Image.new('RGB', (640, 360), (255, 0, 0))).shape == (3, 224, 224)
 
 
+def test_world_model_selectors_submit_the_candidate_they_rank_first():
+    from worldnav import imagine
+    row = {'score': np.array([0.5, 0.9, 0.1, 0.3]), 'lpips': np.array([0.4, 0.6, 0.2, 0.5]), 'match': np.array([0.1, 0.0, 0.2, 0.7])}
+    random, head, instruction, goal, best = imagine.chosen_scores(row)
+    assert (round(random, 9), head, best) == (0.45, 0.5, 0.9)      # candidate 0 is the head's decision
+    assert goal == 0.1 and instruction == 0.3                      # lowest LPIPS -> candidate 2, highest match -> candidate 3
+
+
 if __name__ == '__main__':
     for name, check in list(globals().items()):
         if name.startswith('test_'):

@@ -265,10 +265,13 @@ exactly as released: frame 0 and a pose go in, the imagined view at that pose co
 
 ![OpenNWM imagines the view along the recorded, CMM and GRU paths](worldnav/docs/imagine_recon_1.gif)
 
-*The same RECON clip as at the top of this page. Left: the recorded frames. Then the world model's
+*The same RECON clip as at the top of this page. Top row: the recorded frame, then the world model's
 imagined view along the recorded path, the CMM's path and the GRU's path, all from frame 0 alone.
-Along the recorded path and the CMM's path the view turns right toward the white building, as the
-recording does; along the GRU's path it keeps facing the long building.*
+Bottom left: the three paths from above, one pose per tick (a square marks a stop). Bottom right: how
+far each imagined view is from the recorded frame. Along the recorded path and the CMM's path the
+view turns right toward the white building, as the recording does, and through most of the turn the
+CMM's view is closer to the recording than the GRU's; along the GRU's path the view keeps facing the
+long building.*
 
 ![Imagined view against the recorded view, per source](worldnav/docs/imagine.png)
 
@@ -299,6 +302,60 @@ is given, so it cannot judge paths on this source.*
 - **TartanDrive is a weak judge for a different reason.** Our TartanDrive clips step 0.43 m per tick
   at the median while the world model assumes 0.72 m per 4 Hz frame, so the tick-to-time mapping we
   feed it is uncertain there.
+
+#### Letting the world model make the decision
+
+The films above only watch. The next test gives the world model the vote. For the same 240 clips it
+gets 8 candidate paths of the CMM head (the head's own decision and 7 other samples of its belief),
+imagines the view 1, 2 and 4 s along each (5,760 imagined views), and submits one path by one of two
+rules:
+
+- **World model + instruction** uses only what a test episode gives: it submits the path whose
+  imagined views match the instruction best ([SigLIP 2](https://huggingface.co/google/siglip2-large-patch16-256) picture-text similarity).
+- **World model + goal picture** submits the path whose imagined views are closest to the recorded
+  frames (LPIPS), the way navigation world models plan toward a goal image. It reads held-out frames,
+  so it is an upper reference for a task that hands over a goal picture, not a method for this one.
+
+![Score of the path each rule submits, per source](worldnav/docs/imagine_select.png)
+
+| Official score of the submitted path | Random candidate | Head's decision | World model + instruction | World model + goal picture | Best of the 8 |
+|---|---|---|---|---|---|
+| HuRoN + RECON + SCAND (144 clips, valid judge) | 33.9 | 39.3 | 34.5 | **42.6** | 59.3 |
+| TartanDrive (48, weak judge) | 47.8 | **60.4** | 47.6 | 58.7 | 73.0 |
+| GoStanford (48, unseen by the world model) | 25.2 | **32.9** | 25.5 | 25.7 | 50.1 |
+| All five sources (240) | 35.0 | 42.2 | 35.4 | 42.4 | 60.2 |
+
+- **With the allowed inputs alone, the world model does not improve the decision.** Ranking the
+  imagined views by the instruction is no better than picking a candidate at random (35.4 against
+  35.0) and 6.9 points below the head's own decision (bootstrap 95% interval −9.9 to −3.8). The
+  instruction describes a route, and a picture-text model cannot read a route off three imagined
+  views.
+- **With a goal picture it helps, but only where the world model is a valid judge.** On HuRoN, RECON
+  and SCAND its choice scores 42.6 against 39.3 for the head (+3.3, interval +0.1 to +6.4): better on
+  47% of the clips, worse on 26%, unchanged on the rest. So the world model does hold path
+  information the head lacks, and it needs a picture of the future to use it.
+- **Where the world model is not a valid judge, its vote costs score:** −7.2 on GoStanford, its unseen
+  source, and −1.8 on TartanDrive (interval spans zero). Over all five sources the two cancel
+  (42.4 against 42.2).
+- **The larger headroom is in choosing, not in generating.** The best of the 8 candidates scores 60.2
+  against 42.2 for the decision: the head's belief usually contains a much better path than the one
+  it submits, and neither world-model rule comes close to finding it.
+
+![A clip where the world model's choice beats the head's decision](worldnav/docs/imagine_choice.gif)
+
+*HuRoN, the largest gain. The thin grey lines are the other candidates. The head's decision (blue)
+stops early, after 10 poses and 3.4 m; the world model's choice (gold) follows
+the left turn for 23 poses and 6.2 m, as the recording does (23 poses, 5.9 m). Score 26 against 81.*
+
+![A clip where the world model's choice is far worse](worldnav/docs/imagine_choice_worse.gif)
+
+*SCAND, the largest loss. The chosen path looks right for the 4 s the world model is asked about, and
+then does not stop: 30 poses and 10.7 m against 17 poses and 5.7 m recorded (the film ends with the
+recording, so the overshoot is off screen). The views are compared at 1, 2 and 4 s only, so this
+rule is blind to **when to stop**, which is exactly what the head's own decision gets right here
+(score 78 against 6). The timing problem of section 1 is not solved by imagining views.*
+
+All of this is one run of the world model (one noise draw per clip) on 48 clips per source.
 
 Because the world model was trained on the raw source datasets, it is analysis only: under rule 4 it
 must not feed a submitted model, and it does not.
@@ -381,7 +438,7 @@ python -m worldnav.train --name c_aug --mirror --memory 0 --handover 0 --epochs 
 python -m worldnav.robust --runs c_mir c_aug --out robustness_aug
 bash worldnav/ood.sh cmm && bash worldnav/ood.sh gru && python -m worldnav.ood   # 16 trainings -> worldnav/docs/ood.json, ood.png
 python -m worldnav.robust --runs c_mir c_gru                     # -> worldnav/docs/robustness.json, robustness.png
-python -m worldnav.imagine --cmm c_mir --gru c_gru               # -> worldnav/docs/imagine.json, imagine.png, imagine_*.gif (setup in the file's header)
+python -m worldnav.imagine --cmm c_mir --gru c_gru               # -> worldnav/docs/imagine*.json, imagine*.png, imagine_*.gif (setup in the file's header)
 python -m worldnav.test_worldnav                                 # CPU checks: clip rule, left/right swap, metric, fold protocols
 ```
 

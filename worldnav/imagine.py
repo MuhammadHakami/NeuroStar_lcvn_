@@ -5,13 +5,19 @@ the first frame repeated as its four context frames (its single-image mode), one
 the pose reached after t ticks (x forward and y left in units of the source's waypoint spacing, yaw in radians)
 and on the relative time t/128, 250 DDPM steps.
 
-    python -m worldnav.imagine --cmm c_mir --gru c_gru      # -> worldnav/docs/imagine.json, imagine.png, imagine_*.gif
+    python -m worldnav.imagine --cmm c_mir --gru c_gru      # -> worldnav/docs/imagine*.json, imagine*.png, imagine_*.gif
 
 For held-out clips of at least 17 poses (a seeded draw of --clips per source, one per trajectory) and the horizons
 1 s, 2 s and 4 s, the world model imagines the view after following (a) the recorded path, (b) the CMM head's
 path, (c) the GRU control's path, (d) no motion. Each picture is compared with the recorded frame by LPIPS
 (AlexNet; lower = closer). (a) against (d) says whether the world model is a usable judge on that kind of scene;
 (b) against (c) is the comparison of the two cores.
+
+The world model as the decider (--select 8): for the same clips it gets the CMM head's decision and 7 other samples
+of its belief, imagines the three horizons along each, and submits the candidate whose imagined views (i) match the
+instruction best (SigLIP 2; allowed inputs only) or (ii) are closest to the recorded frames (LPIPS; reads held-out
+frames, so an upper reference). The official score of each submitted path goes to docs/imagine_select.json and .png;
+the clips with its largest gain and loss over the head's decision are filmed (imagine_choice*.gif).
 
 Analysis only. The world model was trained on the raw source datasets (RECON, HuRoN, SCAND, TartanDrive;
 GoStanford is held out by its authors), so under rule 4 it must not feed a submitted model, and it does not.
@@ -28,6 +34,7 @@ import argparse
 import importlib.util
 import json
 import sys
+import textwrap
 from pathlib import Path
 
 import numpy as np
@@ -35,8 +42,8 @@ import torch
 import torch.nn.functional as F
 from PIL import Image, ImageDraw
 
-from worldnav import data, scenarios
-from worldnav.predict import DEVICE
+from worldnav import data, decide, metric, scenarios
+from worldnav.predict import DEVICE, samples
 
 NWM = data.ROOT / 'external/opennwm/nwm'
 WEIGHTS = Path.home() / '.cache/worldnav/opennwm'
@@ -45,6 +52,7 @@ HORIZONS = (4, 8, 16)                    # ticks; our clips step at about 4 Hz (
 PATHS = {'recorded': 'truth', 'CMM': 'CMM_path', 'GRU': 'GRU_path', 'no motion': None}
 HUES = [scenarios.INK, scenarios.COLOR['CMM'], scenarios.COLOR['GRU'], '#a8a8a8']
 BATCH = 256
+CHOICE = '#b8860b'                       # the world model's choice; blue stays the head's decision
 
 
 def world_model():
@@ -106,9 +114,14 @@ def draw(records, per_source, seed=0):
     return picked
 
 
-def measure(wm, clips):
+def lpips_distance():
+    sys.path.insert(0, str(data.ROOT / 'external/pydeps'))
     import lpips
-    distance = lpips.LPIPS(net='alex', verbose=False).to(DEVICE)
+    return lpips.LPIPS(net='alex', verbose=False).to(DEVICE)
+
+
+def measure(wm, clips):
+    distance = lpips_distance()
     first, real, action, ticks, noise, key = [], [], [], [], [], []
     g = torch.Generator().manual_seed(0)
     for c, r in enumerate(clips):
@@ -140,33 +153,64 @@ def table(clips, d):
     return out
 
 
-def film(wm, name, r):
-    """GIF: the recorded frames next to what the world model imagines along the recorded, CMM and GRU paths, tick by tick."""
-    frames = scenarios.frames_of(r)
+def film(wm, distance, name, r, paths, hues, faint=(), notes=None):
+    """GIF, tick by tick: the recorded frame and the view the world model imagines along each of `paths` {label: poses}
+    (the recorded path first) | bird's-eye view of those paths | LPIPS of each imagined view against the recorded frame."""
+    S, MUTED, INK, font = scenarios.S, scenarios.MUTED, scenarios.INK, scenarios.font
+    frames, names, notes = scenarios.frames_of(r), list(paths), notes or {}
     ticks = list(range(1, len(frames)))
-    names = [n for n in PATHS if n != 'no motion']
     same = torch.randn(4, 28, 28, generator=torch.Generator().manual_seed(0))
-    action = [action_of(r[PATHS[n]], t, r['source']) for n in names for t in ticks]
+    action = [action_of(paths[n], t, r['source']) for n in names for t in ticks]
     torch.manual_seed(0)
     pictures = imagine(wm, prepare(frames[0]).expand(len(action), -1, -1, -1), torch.tensor(action), torch.tensor(ticks * len(names)), same.expand(len(action), -1, -1, -1))
-    as_image = lambda x: Image.fromarray(((x.permute(1, 2, 0).numpy() + 1) * 127.5).round().astype(np.uint8)).resize((180, 180), Image.BICUBIC)
-    titles = ['recorded frame (never seen)'] + [f'imagined along the {n} path' for n in names]
+    real = torch.stack([prepare(frames[t]) for t in ticks])
+    with torch.no_grad():
+        far = distance(pictures.to(DEVICE), real.repeat(len(names), 1, 1, 1).to(DEVICE)).flatten().cpu().numpy().reshape(len(names), len(ticks))
+    as_image = lambda x: Image.fromarray(((x.permute(1, 2, 0).numpy() + 1) * 127.5).round().astype(np.uint8)).resize((180 * S, 180 * S), Image.BICUBIC)
+    instruction = data.load(r['split']).instruction[r['episode']]
+    text = textwrap.wrap(instruction, 104)
+    text = text[:2] if len(text) <= 2 else [text[0], text[1] + ' …']
+    box, (x0, y0, x1, y1) = (12, 306, 384, 524), (444, 314, 606, 496)
+    top = max(0.2, float(np.ceil(far.max() * 5) / 5))
+    at = lambda k, v: (x0 + (x1 - x0) * k / max(len(ticks) - 1, 1), y1 - (y1 - y0) * v / top)
     out = []
-    for i, t in enumerate(ticks):
-        im = Image.new('RGB', (780, 240), scenarios.SURFACE)
+    for i in list(range(len(ticks))) + [len(ticks) - 1] * 8:
+        t = ticks[i]
+        im = Image.new('RGB', (780 * S, 540 * S), scenarios.SURFACE)
         d = ImageDraw.Draw(im)
-        for j, title in enumerate(titles):
+        write = lambda xy, s, f, fill=INK: d.text((xy[0] * S, xy[1] * S), s, font=f, fill=fill)
+        for j, row in enumerate(text):
+            write((12, 8 + 17 * j), row, font(12))
+        for j, title in enumerate(['recorded frame (never seen)'] + [f'imagined: {n}' for n in names]):
             x = 12 + 192 * j
-            hue = scenarios.COLOR[names[j - 1]] if j else scenarios.MUTED
-            d.rectangle([x, 26, x + 179, 30], fill=hue)                 # a wide bar: small swatches lose their hue in the GIF palette
-            d.text((x, 8), title.replace('imagined along the ', 'imagined: ') if j else title, font=scenarios.ImageFont.truetype(scenarios.FONT.format(''), 11), fill=scenarios.INK)
-            stopped = j and t >= len(r[PATHS[names[j - 1]]])
-            im.paste(as_image(prepare(frames[t])) if j == 0 else as_image(pictures[(j - 1) * len(ticks) + i]), (x, 32))
-            if stopped:
-                d.text((x, 216), 'stopped', font=scenarios.ImageFont.truetype(scenarios.FONT.format(''), 11), fill=scenarios.MUTED)
-        d.text((12 + 192 * 0, 216), f'tick {t} of {len(frames) - 1}', font=scenarios.ImageFont.truetype(scenarios.FONT.format(''), 11), fill=scenarios.MUTED)
-        out.append(im.quantize(colors=255, method=Image.MEDIANCUT, dither=Image.NONE))
-    out[0].save(scenarios.OUT / f'{name}.gif', save_all=True, append_images=out[1:] + [out[-1]] * 6, duration=260, loop=0, optimize=True)
+            d.rectangle([x * S, 68 * S, (x + 180) * S, 72 * S], fill=hues[names[j - 1]] if j else MUTED)       # a wide bar: small swatches lose their hue in the GIF palette
+            write((x, 50), title, font(11 if d.textlength(title, font=font(11)) <= 180 * S else 10))
+            im.paste(as_image(real[i]) if j == 0 else as_image(pictures[(j - 1) * len(ticks) + i]), (x * S, 74 * S))
+            if j and t >= len(paths[names[j - 1]]) - 1:
+                write((x, 258), 'has stopped', font(10), MUTED)
+        write((12, 258), f'tick {t} of {ticks[-1]}', font(10), MUTED)
+        scenarios.birdseye(d, box, paths, hues, t, faint)
+        # distance of each imagined view from the recorded frame, up to this tick
+        write((408, 286), 'imagined view vs the recorded frame (LPIPS, lower = closer)', font(11), MUTED)
+        for frac in (0.0, 0.5, 1.0):
+            y = y1 - (y1 - y0) * frac
+            d.line([(x0 * S, y * S), (x1 * S, y * S)], fill=MUTED if frac == 0 else scenarios.GRID, width=S)
+            write((408, y - 7), f'{top * frac:.1f}', font(10), MUTED)
+        write((x0, y1 + 6), 'tick 1', font(10), MUTED)
+        write((x1 - 14, y1 + 6), str(ticks[-1]), font(10), MUTED)
+        for k, n in enumerate(names):
+            xy = [at(q, far[k, q]) for q in range(i + 1)]
+            if len(xy) > 1:
+                d.line([(x * S, y * S) for x, y in xy], fill=hues[n], width=2 * S, joint='curve')
+            x, y = xy[-1]
+            d.ellipse([(x - 5) * S, (y - 5) * S, (x + 5) * S, (y + 5) * S], fill=scenarios.SURFACE)
+            d.ellipse([(x - 4) * S, (y - 4) * S, (x + 4) * S, (y + 4) * S], fill=hues[n])
+            ly = y0 + 62 * k                                       # legend: a row per path, with its distance at this tick
+            d.rectangle([626 * S, (ly + 2) * S, 766 * S, (ly + 6) * S], fill=hues[n])
+            write((626, ly + 10), n, font(11))
+            write((626, ly + 26), f'LPIPS {far[k, i]:.2f}' + (f' · {notes[n]}' if n in notes else ''), font(10), MUTED)
+        out.append(im.resize((780, 540), Image.LANCZOS).quantize(colors=255, method=Image.MEDIANCUT, dither=Image.NONE))
+    out[0].save(scenarios.OUT / f'{name}.gif', save_all=True, append_images=out[1:], duration=260, loop=0, optimize=True)
 
 
 def figure(result):
@@ -177,26 +221,147 @@ def figure(result):
                    'OpenNWM imagines the view 1, 2 and 4 s ahead from frame 0 and a path; mean over the three horizons.', top=0.9, hues=HUES, fmt='{:.3f}')
 
 
+# ---- the world model as the decider: which of the head's candidate paths would it choose? ----
+
+SELECTORS = ('random', "head's decision", 'WM + instruction', 'WM + goal picture', 'best of the candidates')
+VALID = ('huron', 'recon', 'scand')      # sources where the world model is a usable judge (section 7.1 of the README)
+
+
+def candidates_of(r, run, k):
+    """The head's decision and k - 1 samples of its belief, heading smoothed as the decision's is -> k paths [poses, 3]."""
+    poses, count = samples(run, r['split'], 64, tta=True)
+    poses, count = poses[r['episode']][None], count[r['episode']][None]
+    smooth = decide.heading_variants(poses, count)[0][0, 3 * count.shape[1]:].double().numpy()
+    out = [r['CMM_path']]
+    for p, n in zip(smooth, count[0].numpy()):
+        if len(out) < k and not (n == len(out[0]) and np.allclose(p[:n, :2], out[0][:, :2], atol=1e-4)):     # not the decision again
+            out.append(p[:n])
+    return out
+
+
+@torch.no_grad()
+def instruction_match(pictures, owner, sentences):
+    """SigLIP 2 cosine similarity of every picture [n, 3, 224, 224] in [-1, 1] with sentences[owner[i]] (cut at 64 tokens)."""
+    from transformers import AutoModel, AutoProcessor
+    name = 'google/siglip2-large-patch16-256'
+    model, pre = AutoModel.from_pretrained(name).to(DEVICE).eval(), AutoProcessor.from_pretrained(name)
+    pooled = lambda o: F.normalize(getattr(o, 'pooler_output', o).float(), dim=-1)
+    tokens = pre(text=[s.lower() for s in sentences], padding='max_length', max_length=64, truncation=True, return_tensors='pt').to(DEVICE)
+    text = pooled(model.get_text_features(**tokens))
+    image = torch.cat([pooled(model.get_image_features(pixel_values=F.interpolate(pictures[i:i + 256].to(DEVICE), size=256, mode='bicubic')))
+                       for i in range(0, len(pictures), 256)])          # SigLIP also scales pixels to [-1, 1]
+    return (image * text[torch.as_tensor(owner, device=DEVICE)]).sum(-1).cpu().numpy()
+
+
+def choose(wm, distance, clips, run, k):
+    """Per clip: the k candidates, their official score, and the two world-model readings of each (mean over HORIZONS):
+    LPIPS of the imagined view against the recorded frame, and SigLIP 2 match of the imagined view with the instruction."""
+    first, real, action, ticks, noise, owner, rows = [], [], [], [], [], [], []
+    g = torch.Generator().manual_seed(0)
+    for c, r in enumerate(clips):
+        split, frames, paths = data.load(r['split']), scenarios.frames_of(r), candidates_of(r, run, k)
+        ti = split.traj_index[r['episode']]
+        pad = lambda p: np.concatenate([p, np.repeat(p[-1:], 65 - len(p), 0)])
+        score = metric.score_pairs(np.stack([pad(p) for p in paths]), np.array([len(p) for p in paths]), np.repeat(split.poses[ti][None], k, 0), np.repeat(split.length[ti], k))[:, 0]
+        assert abs(score[0] - r['CMM_score']) < 1e-9, r['id']          # candidate 0 is the head's decision
+        rows.append({'record': r, 'paths': paths, 'score': score})
+        start = prepare(frames[0])
+        for t in HORIZONS:
+            same = torch.randn(4, 28, 28, generator=g)                  # every candidate of a clip starts from the same noise
+            for p in paths:
+                first.append(start); real.append(prepare(frames[t])); noise.append(same); ticks.append(t); owner.append(c)
+                action.append(action_of(p, t, r['source']))
+    torch.manual_seed(0)
+    pictures = imagine(wm, torch.stack(first), torch.tensor(action), torch.tensor(ticks), torch.stack(noise))
+    real = torch.stack(real)
+    with torch.no_grad():
+        far = torch.cat([distance(pictures[i:i + 512].to(DEVICE), real[i:i + 512].to(DEVICE)).flatten().cpu() for i in range(0, len(real), 512)]).numpy()
+    match = instruction_match(pictures, owner, [data.load(r['split']).instruction[r['episode']] for r in clips])
+    for c, row in enumerate(rows):                                      # [clip, horizon, candidate] -> mean over horizons
+        row['lpips'], row['match'] = (x.reshape(len(clips), len(HORIZONS), k)[c].mean(0) for x in (far, match))
+    return rows
+
+
+def chosen_scores(row):
+    """Official score of the path each selector submits for this clip, in the order of SELECTORS."""
+    s = row['score']
+    return [s.mean(), s[0], s[row['match'].argmax()], s[row['lpips'].argmin()], s.max()]
+
+
+def selection_table(rows):
+    out = {}
+    for group in data.SOURCES + ('valid', 'all'):
+        part = [row for row in rows if group == 'all' or row['record']['source'] == group or (group == 'valid' and row['record']['source'] in VALID)]
+        scores = 100 * np.array([chosen_scores(row) for row in part])
+        out[group] = {'clips': len(part), **dict(zip(SELECTORS, scores.mean(0).tolist()))}
+        for name, column in (('WM + instruction', 2), ('WM + goal picture', 3)):
+            gain = scores[:, column] - scores[:, 1]
+            out[group][f'{name}: decision changed'], out[group][f'{name}: better'], out[group][f'{name}: worse'] = (float(np.mean(x)) for x in (gain != 0, gain > 0, gain < 0))
+        print(f'{group:10s} {len(part):3d} clips  ' + '  '.join(f'{name} {out[group][name]:.1f}' for name in SELECTORS)
+              + f"  goal picture: better on {out[group]['WM + goal picture: better']:.2f}, worse on {out[group]['WM + goal picture: worse']:.2f}"
+              + f"  instruction: better on {out[group]['WM + instruction: better']:.2f}, worse on {out[group]['WM + instruction: worse']:.2f}", flush=True)
+    return out
+
+
+def selection_figure(result, k):
+    """docs/imagine_select.png from the selection table."""
+    labels = {'huron': 'HuRoN', 'recon': 'RECON', 'scand': 'SCAND', 'valid': 'HuRoN + RECON + SCAND (world model is a valid judge)',
+              'tartan': 'TartanDrive (weak judge)', 'gostanford': 'GoStanford (unseen by the world model)', 'all': 'all five sources'}
+    scenarios.bars('imagine_select', f'Official score when the world model (WM) chooses among {k} candidate paths of the CMM head', list(labels.values()),
+                   {name: [result[s][name] for s in labels] for name in SELECTORS},
+                   'The goal picture is the recorded future frame: not available in the test, so that bar is an upper reference, not a method.',
+                   hues=['#a8a8a8', scenarios.COLOR['CMM'], '#c2428a', CHOICE, scenarios.INK])
+
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--cmm', default='c_mir')
     p.add_argument('--gru', default='c_gru')
-    p.add_argument('--clips', type=int, default=48, help='clips per source')
+    p.add_argument('--clips', type=int, default=48, help='clips per source; 0 skips both tables')
     p.add_argument('--films', nargs='*', default=['recon_1', 'gostanford_1', 'tartan_1'], help='scenario clips to film')
+    p.add_argument('--select', type=int, default=8, help='candidates the world model chooses among; 0 skips that table')
+    p.add_argument('--no-witness', action='store_true', help='skip the recorded / CMM / GRU / no-motion table (keep docs/imagine.json)')
     args = p.parse_args()
     records = scenarios.compare(args.cmm, args.gru)
-    wm = world_model()
+    wm, distance = world_model(), lpips_distance()
+    hues = {'recorded path': scenarios.INK, 'CMM path': scenarios.COLOR['CMM'], 'GRU path': scenarios.COLOR['GRU']}
     for name, r in scenarios.select(records):
         if name in args.films:
-            film(wm, f'imagine_{name}', r)
-    if not args.clips:                   # films only
+            film(wm, distance, f'imagine_{name}', r, {'recorded path': r['truth'], 'CMM path': r['CMM_path'], 'GRU path': r['GRU_path']}, hues,
+                 notes={f'{k} path': f"score {100 * r[k + '_score']:.0f}" for k in ('CMM', 'GRU')})
+    if not args.clips:
         return
     clips = draw(records, args.clips)
-    result = table(clips, measure(wm, clips))
-    (scenarios.OUT / 'imagine.json').write_text(json.dumps({'world_model': 'OpenNWM stage 2 (arXiv:2611.01844)', 'metric': 'LPIPS (AlexNet), lower is closer',
-                                                            'horizons_ticks': HORIZONS, 'cmm': args.cmm, 'gru': args.gru, 'sources': result}, indent=1))
-    figure(result)
+    if not args.no_witness:
+        result = table(clips, measure(wm, clips))
+        (scenarios.OUT / 'imagine.json').write_text(json.dumps({'world_model': 'OpenNWM stage 2 (arXiv:2611.01844)', 'metric': 'LPIPS (AlexNet), lower is closer',
+                                                                'horizons_ticks': HORIZONS, 'cmm': args.cmm, 'gru': args.gru, 'sources': result}, indent=1))
+        figure(result)
+    if not args.select:
+        return
+    rows = choose(wm, distance, clips, args.cmm, args.select)
+    result = selection_table(rows)
+    hues = {'recorded path': scenarios.INK, "head's decision": scenarios.COLOR['CMM'], "world model's choice": CHOICE}
+    gain = lambda row: row['score'][row['lpips'].argmin()] - row['score'][0]
+    valid = [row for row in rows if row['record']['source'] in VALID]
+    films = {}
+    for name, row in (('imagine_choice', max(valid, key=gain)), ('imagine_choice_worse', min(valid, key=gain))):   # its best and its worst change of decision
+        r, best = row['record'], int(row['lpips'].argmin())
+        film(wm, distance, name, r, {'recorded path': r['truth'], "head's decision": row['paths'][0], "world model's choice": row['paths'][best]}, hues,
+             faint=[q for j, q in enumerate(row['paths']) if j not in (0, best)],
+             notes={"head's decision": f"score {100 * row['score'][0]:.0f}", "world model's choice": f"score {100 * row['score'][best]:.0f}"})
+        films[name] = {'id': r['id'], 'source': r['source'], 'head_score': 100 * float(row['score'][0]), 'world_model_score': 100 * float(row['score'][best])}
+        print(name, films[name], flush=True)
+    (scenarios.OUT / 'imagine_select.json').write_text(json.dumps({
+        'world_model': 'OpenNWM stage 2 (arXiv:2611.01844)', 'run': args.cmm, 'candidates': args.select, 'horizons_ticks': HORIZONS,
+        'selectors': {'random': 'mean score of the candidates', "head's decision": 'candidate 0, the minimum-Bayes-risk decision over 64 samples',
+                      'WM + instruction': 'highest SigLIP 2 match of the imagined views with the instruction (allowed inputs only)',
+                      'WM + goal picture': 'lowest LPIPS of the imagined views against the recorded frames (uses held-out frames: upper reference)',
+                      'best of the candidates': 'highest official score (upper bound of any selector)'},
+        'groups': result, 'films': films,
+        'clips': [{'id': row['record']['id'], 'source': row['record']['source'], **{name: row[name].tolist() for name in ('score', 'lpips', 'match')}} for row in rows]}, indent=1))
+    selection_figure(result, args.select)
+
 
 if __name__ == '__main__':
     main()

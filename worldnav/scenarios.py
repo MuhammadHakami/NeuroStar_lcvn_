@@ -123,20 +123,46 @@ def frames_of(record):
     return [Image.open(p).convert('RGB') for p in paths]
 
 
-def render(name, record, instruction):
-    """One GIF: recorded frames | bird's-eye view, one pose per tick | tick clock with the three stops."""
-    paths = {'recorded': record['truth'], 'CMM': record['CMM_path'], 'GRU': record['GRU_path']}
-    pictures = frames_of(record)
-    ticks = max(len(p) for p in paths.values())
-    # bird's-eye box: forward is up, left is left
-    box = (360, 96, 764, 330)
-    pts = np.concatenate([p[:, :2] for p in paths.values()])
+def birdseye(d, box, paths, hues, t, faint=()):
+    """Bird's-eye view in `box` (forward is up, left is left), drawn at S x: every path of `paths` {label: poses}
+    up to tick t, a circle while it moves and a square once it has stopped. `faint` paths are drawn whole, in grey."""
+    line = lambda xy, **kw: d.line([(x * S, y * S) for x, y in xy], **{**kw, 'width': kw.get('width', 1) * S})
+    pts = np.concatenate([p[:, :2] for p in list(paths.values()) + list(faint)])
     lo, hi = pts.min(0), pts.max(0)
     span = max(hi[0] - lo[0], (hi[1] - lo[1]) * (box[3] - box[1]) / (box[2] - box[0]), 0.5) * 1.15
     scale = (box[3] - box[1]) / span
     centre = (lo + hi) / 2
     to_px = lambda xy: ((box[0] + box[2]) / 2 - (xy[1] - centre[1]) * scale, (box[1] + box[3]) / 2 - (xy[0] - centre[0]) * scale)
     metre = 10.0 ** np.floor(np.log10(span / 2.5)); metre = metre * (5 if span / 2.5 >= 5 * metre else 2 if span / 2.5 >= 2 * metre else 1)
+    d.rectangle([box[0] * S, box[1] * S, box[2] * S, box[3] * S], outline=GRID, width=S)
+    d.text((box[0] * S, (box[1] - 20) * S), "bird's-eye view, forward is up", font=font(11), fill=MUTED)
+    bar = (box[0] + 12, box[3] - 14)
+    line([bar, (bar[0] + metre * scale, bar[1])], fill=MUTED, width=2)
+    d.text((bar[0] * S, (bar[1] - 16) * S), f'{metre:g} m', font=font(10), fill=MUTED)
+    for p in faint:
+        line([to_px(q) for q in p[:, :2]], fill='#c4c4c4', width=1, joint='curve')
+    labels = list(paths)
+    for label in labels[:1] + labels[:0:-1]:                     # the first (recorded) path is widest and drawn first
+        p = paths[label][:t + 1]
+        xy = [to_px(q) for q in p[:, :2]]
+        if len(xy) > 1:
+            line(xy, fill=hues[label], width=5 if label == labels[0] else 3, joint='curve')
+        x, y = xy[-1]
+        r = 6 if label == labels[0] else 5
+        if t >= len(paths[label]) - 1:                           # stopped: a square with a surface ring
+            d.rectangle([(x - r - 1) * S, (y - r - 1) * S, (x + r + 1) * S, (y + r + 1) * S], fill=SURFACE)
+            d.rectangle([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=hues[label])
+        else:
+            d.ellipse([(x - r - 1) * S, (y - r - 1) * S, (x + r + 1) * S, (y + r + 1) * S], fill=SURFACE)
+            d.ellipse([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=hues[label])
+
+
+def render(name, record, instruction):
+    """One GIF: recorded frames | bird's-eye view, one pose per tick | tick clock with the three stops."""
+    paths = {'recorded': record['truth'], 'CMM': record['CMM_path'], 'GRU': record['GRU_path']}
+    pictures = frames_of(record)
+    ticks = max(len(p) for p in paths.values())
+    box = (360, 96, 764, 330)
     text = textwrap.wrap(instruction, 96)[:3]
     out = []
     for t in list(range(ticks)) + [ticks - 1] * 12:
@@ -151,25 +177,7 @@ def render(name, record, instruction):
         w = 328; h = min(int(w * pic.height / pic.width), 234)
         im.paste(pic.resize((w * S, h * S), Image.BICUBIC), (16 * S, (96 + (234 - h) // 2) * S))
         write((16, 76), 'input: frame 0 + instruction' if t == 0 else f'recorded frame {min(t, len(pictures) - 1)} (not seen by the model)', font(11), MUTED)
-        # bird's-eye view
-        d.rectangle([box[0] * S, box[1] * S, box[2] * S, box[3] * S], outline=GRID, width=S)
-        write((box[0], 76), "bird's-eye view, forward is up", font(11), MUTED)
-        bar = (box[0] + 12, box[3] - 14)
-        line([bar, (bar[0] + metre * scale, bar[1])], fill=MUTED, width=2)
-        write((bar[0], bar[1] - 16), f'{metre:g} m', font(10), MUTED)
-        for label, width in (('recorded', 5), ('GRU', 3), ('CMM', 3)):
-            p = paths[label][:t + 1]
-            xy = [to_px(q) for q in p[:, :2]]
-            if len(xy) > 1:
-                line(xy, fill=COLOR[label], width=width, joint='curve')
-            x, y = xy[-1]
-            r = 6 if label == 'recorded' else 5
-            if t >= len(paths[label]) - 1:                       # stopped: a square with a surface ring
-                d.rectangle([(x - r - 1) * S, (y - r - 1) * S, (x + r + 1) * S, (y + r + 1) * S], fill=SURFACE)
-                d.rectangle([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=COLOR[label])
-            else:
-                d.ellipse([(x - r - 1) * S, (y - r - 1) * S, (x + r + 1) * S, (y + r + 1) * S], fill=SURFACE)
-                d.ellipse([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=COLOR[label])
+        birdseye(d, box, paths, COLOR, t)
         # tick clock: one track per path, filled up to the current tick, a square at its stop
         x0, x1 = 150, 764
         at = lambda k: x0 + (x1 - x0) * k / max(ticks - 1, 1)
