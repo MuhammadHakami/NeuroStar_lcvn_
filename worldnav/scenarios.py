@@ -123,11 +123,12 @@ def frames_of(record):
     return [Image.open(p).convert('RGB') for p in paths]
 
 
-def birdseye(d, box, paths, hues, t, faint=()):
+def birdseye(d, box, paths, hues, t, faint=(), extent=None, small=False):
     """Bird's-eye view in `box` (forward is up, left is left), drawn at S x: every path of `paths` {label: poses}
-    up to tick t, a circle while it moves and a square once it has stopped. `faint` paths are drawn whole, in grey."""
+    up to tick t, a circle while it moves and a square once it has stopped. `faint` paths are drawn whole, in grey.
+    `extent` (paths) fixes the scale, so that several boxes share it; `small` draws a compact panel without caption."""
     line = lambda xy, **kw: d.line([(x * S, y * S) for x, y in xy], **{**kw, 'width': kw.get('width', 1) * S})
-    pts = np.concatenate([p[:, :2] for p in list(paths.values()) + list(faint)])
+    pts = np.concatenate([p[:, :2] for p in (list(paths.values()) + list(faint) if extent is None else extent)])
     lo, hi = pts.min(0), pts.max(0)
     span = max(hi[0] - lo[0], (hi[1] - lo[1]) * (box[3] - box[1]) / (box[2] - box[0]), 0.5) * 1.15
     scale = (box[3] - box[1]) / span
@@ -135,7 +136,8 @@ def birdseye(d, box, paths, hues, t, faint=()):
     to_px = lambda xy: ((box[0] + box[2]) / 2 - (xy[1] - centre[1]) * scale, (box[1] + box[3]) / 2 - (xy[0] - centre[0]) * scale)
     metre = 10.0 ** np.floor(np.log10(span / 2.5)); metre = metre * (5 if span / 2.5 >= 5 * metre else 2 if span / 2.5 >= 2 * metre else 1)
     d.rectangle([box[0] * S, box[1] * S, box[2] * S, box[3] * S], outline=GRID, width=S)
-    d.text((box[0] * S, (box[1] - 20) * S), "bird's-eye view, forward is up", font=font(11), fill=MUTED)
+    if not small:
+        d.text((box[0] * S, (box[1] - 20) * S), "bird's-eye view, forward is up", font=font(11), fill=MUTED)
     bar = (box[0] + 12, box[3] - 14)
     line([bar, (bar[0] + metre * scale, bar[1])], fill=MUTED, width=2)
     d.text((bar[0] * S, (bar[1] - 16) * S), f'{metre:g} m', font=font(10), fill=MUTED)
@@ -146,9 +148,9 @@ def birdseye(d, box, paths, hues, t, faint=()):
         p = paths[label][:t + 1]
         xy = [to_px(q) for q in p[:, :2]]
         if len(xy) > 1:
-            line(xy, fill=hues[label], width=5 if label == labels[0] else 3, joint='curve')
+            line(xy, fill=hues[label], width=(5 if label == labels[0] else 3) - small, joint='curve')
         x, y = xy[-1]
-        r = 6 if label == labels[0] else 5
+        r = (6 if label == labels[0] else 5) - 2 * small
         if t >= len(paths[label]) - 1:                           # stopped: a square with a surface ring
             d.rectangle([(x - r - 1) * S, (y - r - 1) * S, (x + r + 1) * S, (y + r + 1) * S], fill=SURFACE)
             d.rectangle([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=hues[label])

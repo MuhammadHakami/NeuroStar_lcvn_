@@ -2,7 +2,12 @@
  "runs": {
   "c_mir": "hidden (CMM)",
   "c_gru": "hidden (GRU)",
-  "c_aug": "hidden (CMM, corrupted-picture training)"
+  "c_aug": "hidden (CMM, corrupted-picture training)",
+  "c_kc": "c_kc",
+  "c_kcd": "c_kcd",
+  "c_prnn": "c_prnn",
+  "c_pctm": "c_pctm",
+  "c_ctm": "c_ctm"
  },
  "episodes": 4503,
  "episodes per source": {
@@ -84,17 +89,37 @@
  },
  "under corrupted pictures": {
   "Gaussian noise (sigma 25)": {
-   "hidden (CMM)": {
+   "c_mir": {
     "same as clean": 0.5806686594930384,
     "to action": 0.10610704539277793
    },
-   "hidden (GRU)": {
+   "c_gru": {
     "same as clean": 0.7352448988712975,
     "to action": 0.0856519707048714
    },
-   "hidden (CMM, corrupted-picture training)": {
+   "c_aug": {
     "same as clean": 0.7959969143461941,
     "to action": 0.13058564245872403
+   },
+   "c_kc": {
+    "same as clean": 0.4419326105358051,
+    "to action": 0.07681416625920046
+   },
+   "c_kcd": {
+    "same as clean": 0.4378198862052754,
+    "to action": 0.07739800223777579
+   },
+   "c_prnn": {
+    "same as clean": 0.612135322260819,
+    "to action": 0.07833685010433795
+   },
+   "c_pctm": {
+    "same as clean": 0.6478447987637769,
+    "to action": 0.08361321141543267
+   },
+   "c_ctm": {
+    "same as clean": 0.6653721482570869,
+    "to action": 0.0962571464580377
    },
    "image": {
     "same as clean": 0.7613111222243998,
@@ -102,17 +127,37 @@
    }
   },
   "JPEG quality 10": {
-   "hidden (CMM)": {
+   "c_mir": {
     "same as clean": 0.5549652323898038,
     "to action": 0.0968443468706763
    },
-   "hidden (GRU)": {
+   "c_gru": {
     "same as clean": 0.7126198041793199,
     "to action": 0.0831135526896449
    },
-   "hidden (CMM, corrupted-picture training)": {
+   "c_aug": {
     "same as clean": 0.7596166468852589,
     "to action": 0.11978586054638707
+   },
+   "c_kc": {
+    "same as clean": 0.4155233416068409,
+    "to action": 0.07715463693393594
+   },
+   "c_kcd": {
+    "same as clean": 0.4333663224673838,
+    "to action": 0.0816704361814941
+   },
+   "c_prnn": {
+    "same as clean": 0.6095912290497405,
+    "to action": 0.06875147748917398
+   },
+   "c_pctm": {
+    "same as clean": 0.5923114892467384,
+    "to action": 0.0748020323240289
+   },
+   "c_ctm": {
+    "same as clean": 0.6167746554664719,
+    "to action": 0.08552520184525583
    },
    "image": {
     "same as clean": 0.766330103442715,
@@ -120,17 +165,37 @@
    }
   },
   "Gaussian blur (sigma 2 px)": {
-   "hidden (CMM)": {
+   "c_mir": {
     "same as clean": 0.6372985810859756,
     "to action": 0.10598138710951088
    },
-   "hidden (GRU)": {
+   "c_gru": {
     "same as clean": 0.7481128479021144,
     "to action": 0.08288665142278129
    },
-   "hidden (CMM, corrupted-picture training)": {
+   "c_aug": {
     "same as clean": 0.835514048167078,
     "to action": 0.13413918931325836
+   },
+   "c_kc": {
+    "same as clean": 0.5159759377614946,
+    "to action": 0.08015567736243437
+   },
+   "c_kcd": {
+    "same as clean": 0.5291173753518871,
+    "to action": 0.08877464439900025
+   },
+   "c_prnn": {
+    "same as clean": 0.7204614809146342,
+    "to action": 0.08364954159651432
+   },
+   "c_pctm": {
+    "same as clean": 0.7318938291620982,
+    "to action": 0.09144277319844156
+   },
+   "c_ctm": {
+    "same as clean": 0.7037838774587877,
+    "to action": 0.09499605125084086
    },
    "image": {
     "same as clean": 0.8644099606134228,
@@ -139,8 +204,13 @@
   }
  },
  "clean hidden to action": {
-  "hidden (CMM)": 0.1247360849979133,
-  "hidden (GRU)": 0.10222230866639252,
-  "hidden (CMM, corrupted-picture training)": 0.13328964207150545
+  "c_mir": 0.1247360849979133,
+  "c_gru": 0.10222230866639252,
+  "c_aug": 0.13328964207150545,
+  "c_kc": 0.10099948316592386,
+  "c_kcd": 0.09992903500874317,
+  "c_prnn": 0.10184268920217039,
+  "c_pctm": 0.1075880701664202,
+  "c_ctm": 0.11334354483151605
  }
 }

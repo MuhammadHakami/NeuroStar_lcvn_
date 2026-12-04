@@ -1,0 +1,86 @@
+{
+ "c_prnn": {
+  "clean": {
+   "estimate": 49.36865070233173,
+   "in_domain": 37.81266770579001,
+   "tartan": 63.781168821614095
+  },
+  "Gaussian blur (sigma 2 px)": {
+   "estimate": 47.36482175788771,
+   "in_domain": 36.91545489162011,
+   "tartan": 60.397178186603476
+  },
+  "Gaussian noise (sigma 25)": {
+   "estimate": 43.34863472274151,
+   "in_domain": 36.765492674321045,
+   "tartan": 51.55907031122098
+  },
+  "JPEG quality 10": {
+   "estimate": 42.663566786697245,
+   "in_domain": 35.73305981204268,
+   "tartan": 51.30723278879452
+  },
+  "left and right swapped": {
+   "estimate": 43.55690442825771,
+   "in_domain": 31.031251307720815,
+   "tartan": 59.17878641005092,
+   "turns_that_changed_side": 0.6710334788937409
+  }
+ },
+ "c_pctm": {
+  "clean": {
+   "estimate": 49.23157540609412,
+   "in_domain": 38.13950597833548,
+   "tartan": 63.065504692399855
+  },
+  "Gaussian blur (sigma 2 px)": {
+   "estimate": 47.12620898850641,
+   "in_domain": 36.79383016837334,
+   "tartan": 60.01265897766115
+  },
+  "Gaussian noise (sigma 25)": {
+   "estimate": 43.40121151321857,
+   "in_domain": 36.789544304324394,
+   "tartan": 51.64722342543491
+  },
+  "JPEG quality 10": {
+   "estimate": 42.679376578858964,
+   "in_domain": 36.49738117108005,
+   "tartan": 50.38950568294279
+  },
+  "left and right swapped": {
+   "estimate": 43.448676754176304,
+   "in_domain": 31.43030774263223,
+   "tartan": 58.43787855509082,
+   "turns_that_changed_side": 0.6136044880785414
+  }
+ },
+ "c_ctm": {
+  "clean": {
+   "estimate": 49.012753881969395,
+   "in_domain": 38.30550488615342,
+   "tartan": 62.366738584616286
+  },
+  "Gaussian blur (sigma 2 px)": {
+   "estimate": 46.40996764925265,
+   "in_domain": 36.311052443881636,
+   "tartan": 59.005243916625496
+  },
+  "Gaussian noise (sigma 25)": {
+   "estimate": 45.13073665047274,
+   "in_domain": 37.03087011728368,
+   "tartan": 55.232817382877066
+  },
+  "JPEG quality 10": {
+   "estimate": 44.381120762533676,
+   "in_domain": 36.28573877862492,
+   "tartan": 54.47760840538618
+  },
+  "left and right swapped": {
+   "estimate": 43.7177506312573,
+   "in_domain": 30.949571631932198,
+   "tartan": 59.642108709067266,
+   "turns_that_changed_side": 0.6721664275466284
+  }
+ }
+}

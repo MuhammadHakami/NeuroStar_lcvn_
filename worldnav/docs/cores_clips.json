@@ -1,0 +1,222 @@
+{
+ "clips": 240,
+ "rule": "per domain, the clip of at least 12 poses with the largest standard deviation of clean scores across the models",
+ "mean score over the clips": {
+  "clean": {
+   "c_mir": {
+    "in-domain": 36.990668184955936,
+    "TartanDrive": 63.26383860256837
+   },
+   "c_gru": {
+    "in-domain": 36.48462526069561,
+    "TartanDrive": 60.74936605092991
+   },
+   "c_aug": {
+    "in-domain": 36.91264469198649,
+    "TartanDrive": 62.97527448142056
+   },
+   "c_kc": {
+    "in-domain": 37.607777513569545,
+    "TartanDrive": 58.16976803479782
+   },
+   "c_kcd": {
+    "in-domain": 38.58455166506005,
+    "TartanDrive": 57.99459969891211
+   },
+   "c_ctm": {
+    "in-domain": 36.312119624436704,
+    "TartanDrive": 60.97375557834216
+   },
+   "c_pctm": {
+    "in-domain": 35.92738040020276,
+    "TartanDrive": 61.79110117993444
+   },
+   "c_prnn": {
+    "in-domain": 35.81309722686958,
+    "TartanDrive": 61.235330155082224
+   }
+  },
+  "noise": {
+   "c_mir": {
+    "in-domain": 35.199345426649266,
+    "TartanDrive": 50.891179974632074
+   },
+   "c_gru": {
+    "in-domain": 32.47538117129574,
+    "TartanDrive": 56.55786076909983
+   },
+   "c_aug": {
+    "in-domain": 37.2209082684047,
+    "TartanDrive": 61.267127784034614
+   },
+   "c_kc": {
+    "in-domain": 37.26660490776173,
+    "TartanDrive": 55.27434766888874
+   },
+   "c_kcd": {
+    "in-domain": 34.89527919757832,
+    "TartanDrive": 50.70407790056933
+   },
+   "c_ctm": {
+    "in-domain": 34.336091033824104,
+    "TartanDrive": 56.66228242276779
+   },
+   "c_pctm": {
+    "in-domain": 32.27134589709245,
+    "TartanDrive": 50.54861442982394
+   },
+   "c_prnn": {
+    "in-domain": 32.089667432574196,
+    "TartanDrive": 53.904777376727644
+   }
+  }
+ },
+ "films": {
+  "indomain": {
+   "id": "no2vcF_104_0_1_0_0",
+   "source": "gostanford",
+   "recorded poses": 21,
+   "clean": {
+    "c_mir": {
+     "score": 27.391570051038723,
+     "poses": 19
+    },
+    "c_gru": {
+     "score": 24.046775040587036,
+     "poses": 21
+    },
+    "c_aug": {
+     "score": 29.476789176355982,
+     "poses": 15
+    },
+    "c_kc": {
+     "score": 0.0,
+     "poses": 17
+    },
+    "c_kcd": {
+     "score": 49.660823298199716,
+     "poses": 18
+    },
+    "c_ctm": {
+     "score": 0.0,
+     "poses": 22
+    },
+    "c_pctm": {
+     "score": 0.0,
+     "poses": 20
+    },
+    "c_prnn": {
+     "score": 70.52492334347619,
+     "poses": 14
+    }
+   },
+   "noise": {
+    "c_mir": {
+     "score": 20.696808569293168,
+     "poses": 19
+    },
+    "c_gru": {
+     "score": 49.3309795105567,
+     "poses": 17
+    },
+    "c_aug": {
+     "score": 44.203906650142684,
+     "poses": 17
+    },
+    "c_kc": {
+     "score": 42.82024616433062,
+     "poses": 22
+    },
+    "c_kcd": {
+     "score": 29.009820743940562,
+     "poses": 20
+    },
+    "c_ctm": {
+     "score": 0.0,
+     "poses": 13
+    },
+    "c_pctm": {
+     "score": 0.0,
+     "poses": 17
+    },
+    "c_prnn": {
+     "score": 34.32833251552037,
+     "poses": 16
+    }
+   }
+  },
+  "tartan": {
+   "id": "20210902_111_0001_07_0",
+   "source": "tartan",
+   "recorded poses": 20,
+   "clean": {
+    "c_mir": {
+     "score": 63.96552010036577,
+     "poses": 18
+    },
+    "c_gru": {
+     "score": 82.80776181950833,
+     "poses": 20
+    },
+    "c_aug": {
+     "score": 40.26884738841849,
+     "poses": 17
+    },
+    "c_kc": {
+     "score": 30.11540075793997,
+     "poses": 18
+    },
+    "c_kcd": {
+     "score": 69.66185174918166,
+     "poses": 20
+    },
+    "c_ctm": {
+     "score": 66.86961173630688,
+     "poses": 20
+    },
+    "c_pctm": {
+     "score": 31.525403582729638,
+     "poses": 19
+    },
+    "c_prnn": {
+     "score": 77.99927634536324,
+     "poses": 20
+    }
+   },
+   "noise": {
+    "c_mir": {
+     "score": 75.88634529132693,
+     "poses": 19
+    },
+    "c_gru": {
+     "score": 80.08185065483973,
+     "poses": 20
+    },
+    "c_aug": {
+     "score": 40.80468074105848,
+     "poses": 20
+    },
+    "c_kc": {
+     "score": 81.70447164336808,
+     "poses": 20
+    },
+    "c_kcd": {
+     "score": 53.77116663337963,
+     "poses": 21
+    },
+    "c_ctm": {
+     "score": 77.3971980986843,
+     "poses": 20
+    },
+    "c_pctm": {
+     "score": 78.82199832511102,
+     "poses": 16
+    },
+    "c_prnn": {
+     "score": 58.70095274600966,
+     "poses": 20
+    }
+   }
+  }
+ }
+}

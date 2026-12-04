@@ -35,6 +35,7 @@ Setup (nothing in the submission needs it, so it is not in requirements.txt):
 from __future__ import annotations
 
 import argparse
+import functools
 import importlib.util
 import json
 import sys
@@ -56,6 +57,7 @@ HORIZONS = (4, 8, 16)                    # ticks; our clips step at about 4 Hz (
 PATHS = {'recorded': 'truth', 'CMM': 'CMM_path', 'GRU': 'GRU_path', 'no motion': None}
 HUES = [scenarios.INK, scenarios.COLOR['CMM'], scenarios.COLOR['GRU'], '#a8a8a8']
 BATCH = 256
+split_of = functools.lru_cache(maxsize=None)(data.load)       # data.load reads the split from disk on every call
 CHOICE = '#b8860b'                       # the world model's choice; blue stays the head's decision
 
 
@@ -257,7 +259,7 @@ def candidates_of(r, run, k):
 
 def scores_of(r, paths):
     """Official score of each path against the clip's recorded path."""
-    split = data.load(r['split'])
+    split = split_of(r['split'])
     ti = split.traj_index[r['episode']]
     pad = lambda p: np.concatenate([p, np.repeat(p[-1:], 65 - len(p), 0)])
     return metric.score_pairs(np.stack([pad(p) for p in paths]), np.array([len(p) for p in paths]),

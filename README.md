@@ -20,7 +20,7 @@ model with a plain GRU core. The model saw only the first frame and the sentence
 | Full technical reference (every hyperparameter, data split, retrieval details, compute) | [`worldnav/README.md`](worldnav/README.md) |
 | Regenerate the submitted file from the released weights | [Reproduce](#reproduce-in-a-few-lines) |
 | Robustness: a world model as witness, corrupted inputs, unseen drives and robots | [Section 7](#7-robustness-where-it-holds-and-where-it-breaks) |
-| Biologically plausible parts from our WACV 2027 paper: Rosetta geometry, a mushroom-body code | [Section 8](#8-biologically-plausible-parts-adapted-from-our-wacv-2027-paper) |
+| Biologically plausible parts: Rosetta geometry, a mushroom-body code, plastic recurrent cores, every variant side by side in GIFs | [Section 8](#8-biologically-plausible-parts-adapted-from-our-wacv-2027-paper) |
 | The LCVN baseline this repository started from | [`README_LCVN.md`](README_LCVN.md) |
 
 ## 1. The problem is a timing problem
@@ -448,8 +448,8 @@ python -m worldnav.test_worldnav                                 # CPU checks: c
 Our WACV 2027 paper [*Same States, Different Choices*](https://github.com/MuhammadHakami/human_rat_choices)
 trains identical visual agents on the recorded choices of people and rats in the same mazes, and
 studies what the choices do to transfer, forgetting and the vision-language-action geometry of the
-agents, with brain-like circuits as learners. This section carries three of its parts over to this
-model. All of it was run after the deadline and none of it is in the submitted model.
+agents, with brain-like circuits as learners. This section carries its parts over to this model and
+compares them with the plastic recurrent cells of a second line of work. All of it was run after the deadline and none of it is in the submitted model.
 
 ### 8.1 Rosetta geometry: where the action lives
 
@@ -495,7 +495,8 @@ moved) and the recorded path. CKA is computed inside each source and averaged ov
 DINOv2 class token itself (CKA with its clean self 0.76 under noise, 0.77 under JPEG, 0.86 under
 blur). The CMM head amplifies that shift (0.58, 0.55, 0.64), the GRU roughly passes it on
 (0.74, 0.71, 0.75), and the CMM trained with corrupted pictures reduces it (0.80, 0.76, 0.84).
-That is the same order as the scores under corruption in sections 7.2 and 7.4.
+For these three models that is the order of their scores under corruption in sections 7.2 and 7.4;
+section 8.4 shows where the measure stops being a guide.
 
 ### 8.2 A mushroom-body code between the backbone and the head
 
@@ -536,9 +537,111 @@ winner-take-all.
 
 One seed per model, so gaps under about a point should not be read as differences.
 
-Regenerate: `python -m worldnav.rosetta`, and for the Kenyon heads
-`python -m worldnav.train --name c_kc --mirror --memory 0 --handover 0 --epochs 10 --kenyon 1` followed by
-`python -m worldnav.robust --runs c_mir c_kc c_kcd --out robustness_kenyon`.
+### 8.3 Plastic recurrent cores (SakanaAI/plastic-rnns)
+
+[*Differentiable Plastic Recurrent Neural Networks*](https://github.com/SakanaAI/plastic-rnns) gives
+recurrent cells fast weights that change inside an episode, a second biologically motivated kind of
+memory. Three of its cells were put in as the core of our head (`train.py --core prnn|ctm|pctm`),
+trained with exactly the recipe of the CMM and GRU models of section 6:
+
+- **Plastic RNN:** a Hebbian trace added to the recurrent weights (Miconi et al. 2018).
+- **CTM:** the Continuous Thought Machine cell, without plasticity. It is the control for the next one.
+- **Plastic CTM:** the same cell with its neural synchrony used as fast weights, the paper's own model.
+
+Each cell reads the tick input plus attention over the context tokens, as the GRU control does. Their
+fast weights are width × width per episode, so they run at width 256 (the CMM and GRU at 384), with a
+linear layer to the head's width. The repository releases no weights, so they are trained here like
+the CMM. A fourth cell (STPN) ran out of GPU memory on the shared card and was not evaluated.
+
+### 8.4 Cross comparison: every core and neck variant
+
+Same data, same recipe, same decision rule, no retrieval, one seed per model. Held-out estimate on
+clean pictures and with a corrupted picture; the last two columns are the Rosetta numbers of 8.1.
+
+![Every core and neck variant, clean and with a corrupted picture](worldnav/docs/cores.png)
+
+| Model | Trained weights | In-domain | TartanDrive | Clean | Noise σ 25 | JPEG q 10 | Blur σ 2 | Left/right swapped | Hidden to action (CKA) | Geometry kept under noise |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **CMM core** (`c_mir`, the submitted kind) | 7.2M | 39.03 | 64.33 | **50.29** | 42.98 | 40.63 | 47.30 | 43.12 | 0.12 | 0.58 |
+| GRU control (`c_gru`) | 6.8M | 37.77 | 61.21 | 48.20 | 44.40 | 42.74 | 45.89 | 42.07 | 0.10 | 0.74 |
+| CMM + corrupted-picture training (`c_aug`) | 7.2M | 39.28 | 63.83 | 50.20 | **49.16** | **49.14** | **49.82** | 42.63 | **0.13** | **0.80** |
+| CMM + Kenyon code (`c_kc`) | 8.7M | 38.68 | **64.75** | 50.28 | 44.54 | 42.20 | 48.10 | 42.75 | 0.10 | 0.44 |
+| CMM + Kenyon code + active dendrites (`c_kcd`) | 8.7M | 39.16 | 63.05 | 49.79 | 43.87 | 42.05 | 47.40 | 42.88 | 0.10 | 0.44 |
+| CTM (`c_ctm`) | 5.9M | 38.31 | 62.37 | 49.01 | 45.13 | 44.38 | 46.41 | **43.72** | 0.11 | 0.67 |
+| Plastic CTM (`c_pctm`) | 6.1M | 38.14 | 63.07 | 49.23 | 43.40 | 42.68 | 47.13 | 43.45 | 0.11 | 0.65 |
+| Plastic RNN, Hebbian (`c_prnn`) | 5.9M | 37.81 | 63.78 | 49.37 | 43.35 | 42.66 | 47.36 | 43.56 | 0.10 | 0.61 |
+
+- **On clean pictures the CMM core is still the best core** (50.29). The three plastic-rnns cores
+  land between it and the GRU (49.0 to 49.4 against 48.20), at a smaller width.
+- **Plasticity itself did not help here.** Plastic CTM against the same cell without plasticity:
+  +0.2 on clean pictures, which one seed cannot separate, and −1.7 under noise and under JPEG.
+- **The best clean core is the most fragile one.** Under noise and JPEG the CMM core is last of the
+  eight; the plain CTM is the most robust core (45.13 and 44.38).
+- **No architecture comes close to training on corrupted pictures.** `c_aug` is 4 to 5 points above
+  every other model under noise and JPEG and loses nothing on clean pictures.
+- **The Kenyon code is the only architectural change that keeps the CMM's clean score and adds
+  robustness** (+1.6 under noise and JPEG), with the occlusion cost shown in 8.2.
+- **The geometry measure of 8.1 does not rank everything.** It orders the CMM, the GRU and the
+  retrained CMM as their scores under noise do, but the Kenyon heads keep the least of their hidden
+  geometry (0.44) and still score above the CMM under noise. A sparse code changes which cells are
+  active when the picture changes, and the readout absorbs it.
+
+#### The same clip through every model
+
+Tables hide what a decision looks like. Below, every model decides on the same held-out clip. The
+clips were chosen by a rule that favours no model: of 240 held-out clips, the one per domain on which
+the eight clean scores differ most. Each panel shows the recorded path in black and one model's
+decision, all at one scale; the left column shows the recorded frames and the picture the models got.
+
+![All eight models on one in-domain clip, clean frame 0](worldnav/docs/cores_indomain_clean.gif)
+
+*GoStanford, indoor, 21 recorded poses: "turn right, continue straight, turn right again, then turn
+left". Only the Plastic RNN follows the first bend to its end (score 71); the CMM, the GRU and the
+retrained CMM bend too little (24 to 29); three models turn left and score 0.*
+
+![The same clip when frame 0 is noisy](worldnav/docs/cores_indomain_noise.gif)
+
+*The same clip with Gaussian noise (σ 25) on frame 0. The decisions change for most models: the GRU
+and the retrained CMM now take the bend (49 and 44), the Plastic RNN loses half its score (34), and
+the two CTM cores still turn left (0).*
+
+![All eight models on one TartanDrive clip, clean frame 0](worldnav/docs/cores_tartan_clean.gif)
+
+*TartanDrive, 20 recorded poses: "drive straight along the muddy track and stop after clearing the
+water". Every model drives roughly straight; the scores (30 to 83) are decided mostly by where each one stops.
+This is the timing problem of section 1 on a single clip.*
+
+![The same TartanDrive clip when frame 0 is noisy](worldnav/docs/cores_tartan_noise.gif)
+
+*With noise on frame 0 the stops move again, and not always for the worse (the Kenyon head goes from
+30 to 82, the Plastic RNN from 78 to 59).*
+
+One clip is an example, not a ranking: decisions are sampled, and on a single clip noise can raise a
+score as easily as lower it. The ranking is the table above, which is measured over the whole held-out sets.
+
+### 8.5 What else in the paper could carry over
+
+| Part of the paper | Here |
+|---|---|
+| Rosetta geometry of vision, language and action | done, 8.1 |
+| Mushroom-body code (Kenyon cells), active dendrites | done, 8.2 |
+| Memory over time with a CMM | already the core of this model (section 4) |
+| Latent-cause gate that protects an old goal while a new one is learned | not tested: this model is trained once, offline; the nearest question here is an unseen robot (section 7.3) |
+| Three-factor learning rule with awake replay | not applicable as is: it needs a reward during the episode, and a test episode here is one picture and one sentence |
+| Hippocampal goal map on the agent's place belief, inhibition of return | not applicable: they need repeated visits to the same place inside an episode |
+
+Regenerate everything in this section:
+
+```bash
+C="--mirror --memory 0 --handover 0 --epochs 10"
+python -m worldnav.train --name c_kc  $C --kenyon 1 && python -m worldnav.train --name c_kcd $C --kenyon 2
+for core in prnn ctm pctm; do python -m worldnav.train --name c_$core $C --core $core; done    # needs external/plastic-rnns
+python -m worldnav.robust --runs c_mir c_kc c_kcd --out robustness_kenyon
+python -m worldnav.robust --runs c_prnn c_pctm c_ctm --out robustness_plastic --only "Gaussian noise" JPEG "Gaussian blur" "left and right"
+python -m worldnav.rosetta --extra c_kc c_kcd c_prnn c_pctm c_ctm       # -> docs/rosetta.json, rosetta*.png
+python -m worldnav.robust --compare                                    # -> docs/cores.json, cores.png
+python -m worldnav.cores                                               # -> docs/cores_*.gif
+```
 
 ## Reproduce in a few lines
 
@@ -579,6 +682,7 @@ Hardware: one NVIDIA RTX PRO 6000 Blackwell (96 GB). No external or commercial A
 | `runs/*/model.pt` | The four original weights behind submission 1075051 (`mirvlm_all`, `mir_all`, `all_v5_s0`, `all_v5_s1`) |
 | `submission/test.zip` | The submitted file (sha256 `edc714e84867b5097ee7d1b6b65f80f028f176a1f4eabf603c2ae913b7455f90`) |
 | `external/cmm` | Pinned checkout of the CMM cell (not vendored; see step 0) |
+| `external/plastic-rnns` | Checkout of [SakanaAI/plastic-rnns](https://github.com/SakanaAI/plastic-rnns), only needed for the cores of section 8.3 |
 | `lcvn-wm/`, `lcvn-ac/`, `lcvn-uni/` | The untouched LCVN baseline code |
 
 ## Credits

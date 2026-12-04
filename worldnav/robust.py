@@ -220,7 +220,7 @@ def compare():
                     'geometry kept under noise': rosetta.get('under corrupted pictures', {}).get('Gaussian noise (sigma 25)', {}).get(run, {}).get('same as clean')}
         print(f"| {LABEL[run]} | " + ' | '.join('' if v is None else f'{v:.2f}' for k, v in out[run].items() if k != 'label') + ' |')
     (OUT / 'cores.json').write_text(json.dumps(out, indent=1))
-    scenarios.bars('cores', 'Every core and neck variant under the same recipe: held-out estimate, clean and with a corrupted picture', [LABEL[r] for r in order],
+    scenarios.bars('cores', 'Every core and neck variant, same recipe: held-out estimate, clean and corrupted', [LABEL[r] for r in order],
                    {c: [out[r][c] for r in order] for c in ('clean', 'noise σ 25', 'JPEG quality 10')},
                    'Every third val_seen trajectory + TartanDrive fold 0, 32 samples per episode, one seed per model, no retrieval.', top=70,
                    hues=['#191919', '#257de0', '#b8860b'])

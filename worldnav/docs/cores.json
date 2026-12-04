@@ -1,0 +1,98 @@
+{
+ "c_mir": {
+  "label": "CMM core (the submitted kind)",
+  "in-domain": 39.03143865430442,
+  "TartanDrive": 64.32981414546839,
+  "clean": 50.28921574787238,
+  "noise \u03c3 25": 42.98253529529629,
+  "JPEG quality 10": 40.63036126456897,
+  "blur \u03c3 2": 47.29904173667354,
+  "left/right swapped": 43.11593549333625,
+  "hidden to action CKA": 0.1247360849979133,
+  "geometry kept under noise": 0.5806686594930384
+ },
+ "c_gru": {
+  "label": "GRU control",
+  "in-domain": 37.77392875282742,
+  "TartanDrive": 61.20527098656591,
+  "clean": 48.200876046841046,
+  "noise \u03c3 25": 44.40339127080571,
+  "JPEG quality 10": 42.743165125199624,
+  "blur \u03c3 2": 45.89329540050974,
+  "left/right swapped": 42.07298015233221,
+  "hidden to action CKA": 0.10222230866639252,
+  "geometry kept under noise": 0.7352448988712975
+ },
+ "c_aug": {
+  "label": "CMM + corrupted-picture training",
+  "in-domain": 39.276326915136536,
+  "TartanDrive": 63.82599000347922,
+  "clean": 50.20092698944903,
+  "noise \u03c3 25": 49.15539070858528,
+  "JPEG quality 10": 49.140573900356024,
+  "blur \u03c3 2": 49.815660398430126,
+  "left/right swapped": 42.62808375531971,
+  "hidden to action CKA": 0.13328964207150545,
+  "geometry kept under noise": 0.7959969143461941
+ },
+ "c_kc": {
+  "label": "CMM + Kenyon code",
+  "in-domain": 38.68232170813999,
+  "TartanDrive": 64.75076839204134,
+  "clean": 50.282780482476085,
+  "noise \u03c3 25": 44.541403098864905,
+  "JPEG quality 10": 42.19578816598661,
+  "blur \u03c3 2": 48.09666582376439,
+  "left/right swapped": 42.75293924298204,
+  "hidden to action CKA": 0.10099948316592386,
+  "geometry kept under noise": 0.4419326105358051
+ },
+ "c_kcd": {
+  "label": "CMM + Kenyon code + active dendrites",
+  "in-domain": 39.16052912131448,
+  "TartanDrive": 63.046736796010016,
+  "clean": 49.789891536553995,
+  "noise \u03c3 25": 43.86605863920941,
+  "JPEG quality 10": 42.04891161658167,
+  "blur \u03c3 2": 47.401075380216184,
+  "left/right swapped": 42.88002967721205,
+  "hidden to action CKA": 0.09992903500874317,
+  "geometry kept under noise": 0.4378198862052754
+ },
+ "c_ctm": {
+  "label": "CTM (plastic-rnns)",
+  "in-domain": 38.30550488615342,
+  "TartanDrive": 62.366738584616286,
+  "clean": 49.012753881969395,
+  "noise \u03c3 25": 45.13073665047274,
+  "JPEG quality 10": 44.381120762533676,
+  "blur \u03c3 2": 46.40996764925265,
+  "left/right swapped": 43.7177506312573,
+  "hidden to action CKA": 0.11334354483151605,
+  "geometry kept under noise": 0.6653721482570869
+ },
+ "c_pctm": {
+  "label": "Plastic CTM (plastic-rnns)",
+  "in-domain": 38.13950597833548,
+  "TartanDrive": 63.065504692399855,
+  "clean": 49.23157540609412,
+  "noise \u03c3 25": 43.40121151321857,
+  "JPEG quality 10": 42.679376578858964,
+  "blur \u03c3 2": 47.12620898850641,
+  "left/right swapped": 43.448676754176304,
+  "hidden to action CKA": 0.1075880701664202,
+  "geometry kept under noise": 0.6478447987637769
+ },
+ "c_prnn": {
+  "label": "Plastic RNN, Hebbian (plastic-rnns)",
+  "in-domain": 37.81266770579001,
+  "TartanDrive": 63.781168821614095,
+  "clean": 49.36865070233173,
+  "noise \u03c3 25": 43.34863472274151,
+  "JPEG quality 10": 42.663566786697245,
+  "blur \u03c3 2": 47.36482175788771,
+  "left/right swapped": 43.55690442825771,
+  "hidden to action CKA": 0.10184268920217039,
+  "geometry kept under noise": 0.612135322260819
+ }
+}
