@@ -426,7 +426,7 @@ def robust_report(wm, distance, clips, runs, k):
 def robust_figure(result, k):
     """docs/imagine_robust.png from the table of robust_report."""
     labels = [(condition, group) for group in ('valid', 'tartan', 'all') for condition in CONDITIONS]
-    scenarios.bars('imagine_robust', f'Corrupted frame 0: the head, the world model (WM) choosing among its {k} candidates, and the retrained head',
+    scenarios.bars('imagine_robust', f'Corrupted frame 0: head, world model (WM) choosing among {k} candidates, retrained head',
                    [f'{GROUPS[group]} · {CONDITIONS[condition]}' for condition, group in labels],
                    {name: [result[condition][group][name] for condition, group in labels] for name in ROBUST},
                    'Frame 0 is corrupted for the head and for the world model alike; the goal picture stays clean and is not available in the test.',

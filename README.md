@@ -358,6 +358,47 @@ rule is blind to **when to stop**, which is exactly what the head's own decision
 
 All of this is one run of the world model (one noise draw per clip) on 48 clips per source.
 
+#### Does the world model stay useful when frame 0 is corrupted?
+
+Robustness is a goal of this work, so the same test was repeated with frame 0 corrupted for the head
+**and** for the world model (32 clips per source; the goal picture stays clean). The third bar is the
+head retrained with corrupted pictures (section 7.4), which needs no world model.
+
+![Head, world-model choice and retrained head under a corrupted frame 0](worldnav/docs/imagine_robust.png)
+
+| Clips | Frame 0 | Head's decision | World model picks (goal picture) | Head trained with corrupted pictures | Best of the 8 |
+|---|---|---|---|---|---|
+| HuRoN + RECON + SCAND (96) | clean | 39.7 | **42.1** | 38.8 | 60.9 |
+| | noise σ 25 | 37.9 | 36.5 | **39.8** | 58.2 |
+| | JPEG quality 10 | 38.3 | 34.9 | **39.8** | 58.1 |
+| TartanDrive (32) | clean | 62.0 | 57.6 | **62.5** | 74.0 |
+| | noise σ 25 | 51.0 | 44.8 | **55.2** | 66.1 |
+| | JPEG quality 10 | 45.2 | 42.9 | **59.7** | 60.9 |
+| All five sources (160) | clean | **42.7** | 40.8 | 42.1 | 61.5 |
+| | noise σ 25 | 39.1 | 35.3 | **41.1** | 58.1 |
+| | JPEG quality 10 | 38.1 | 33.0 | **42.5** | 56.2 |
+
+- **The world model's gain does not survive a corrupted picture.** On the sources where it helped
+  with a clean frame (+2.3 here, +3.3 on the larger sample above), it is 1.4 below the head under
+  noise and 3.4 below under JPEG, even though it is handed a clean goal picture.
+- **It is the more fragile of the two.** Over all sources the head loses 3.6 points under noise; the
+  world model's choice loses 5.5.
+- **Training with corrupted pictures is the fix that works.** The retrained head is the best of the
+  three in every corrupted row, and on TartanDrive under JPEG it nearly reaches the best of the
+  original head's 8 candidates (59.7 against 60.9).
+- With 32 clips per source and one noise draw, differences of one or two points are not separable;
+  the direction is the same in all six corrupted rows.
+
+![The world model imagines a different place from a noisy frame 0](worldnav/docs/imagine_robust.gif)
+
+*Why it fails. GoStanford, a hallway, with noise (σ 25) on frame 0. The film opens on the noisy input.
+From it the world model imagines outdoor vegetation for every path, so every imagined view is equally
+far from the recorded frame (LPIPS about 0.82) and it can no longer tell a good path from a bad one.
+The paths themselves differ a lot: the CMM head overshoots the stop (score 5), the head trained with
+corrupted pictures stops where the recording does (score 83).*
+
+Regenerate: `python -m worldnav.imagine --robust --clips 32`.
+
 Because the world model was trained on the raw source datasets, it is analysis only: under rule 4 it
 must not feed a submitted model, and it does not.
 
